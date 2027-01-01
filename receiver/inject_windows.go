@@ -1,27 +1,30 @@
 package main
 
 import (
-	"log"
-	"syscall"
+	"sync/atomic"
+	"unicode/utf16"
 	"unsafe"
 )
 
-var (
-	user32      = syscall.NewLazyDLL("user32.dll")
-	sendInput   = user32.NewProc("SendInput")
-	getKeyState = user32.NewProc("GetKeyState")
-)
-
 const (
+	inputMouse    = 0
 	inputKeyboard = 1
-	flagExtended  = 0x0001
-	flagKeyUp     = 0x0002
-	flagScanCode  = 0x0008
-	vkCapital     = 0x14
-	vkNumLock     = 0x90
+
+	keyExtended = 0x0001
+	keyUp       = 0x0002
+	keyUnicode  = 0x0004
+	keyScanCode = 0x0008
+
+	mouseMove   = 0x0001
+	mouseWheel  = 0x0800
+	mouseHWheel = 0x1000
+
+	scanEnter = 0x1C
+	scanTab   = 0x0F
 )
 
-// keyboardInput is the 64-bit Win32 INPUT struct holding a KEYBDINPUT.
+// keyboardInput and mouseInput are the 64-bit Win32 INPUT struct with its union
+// holding a KEYBDINPUT or a MOUSEINPUT.
 type keyboardInput struct {
 	kind  uint32
 	_     uint32 // the union is aligned to 8 bytes
@@ -30,41 +33,120 @@ type keyboardInput struct {
 	flags uint32
 	time  uint32
 	extra uintptr
-	_     [8]byte // INPUT is a union sized for MOUSEINPUT
+	_     [8]byte
 }
 
-// Fails to compile if the struct is not the 40 bytes SendInput expects.
-var _ = [1]struct{}{}[unsafe.Sizeof(keyboardInput{})-40]
+type mouseInput struct {
+	kind   uint32
+	_      uint32
+	dx, dy int32
+	data   uint32
+	flags  uint32
+	time   uint32
+	extra  uintptr
+}
 
-type windowsInjector struct{}
+const inputSize = 40
 
-func newInjector() injector { return windowsInjector{} }
+// These fail to compile if a struct is not the size SendInput expects.
+var (
+	_ = [1]struct{}{}[unsafe.Sizeof(keyboardInput{})-inputSize]
+	_ = [1]struct{}{}[unsafe.Sizeof(mouseInput{})-inputSize]
+)
 
-func (windowsInjector) Key(scan uint16, extended, down bool) {
-	in := keyboardInput{kind: inputKeyboard, scan: scan, flags: flagScanCode}
+// mouseButtons holds the down and up flags for left, right and middle.
+var mouseButtons = [3][2]uint32{{0x0002, 0x0004}, {0x0008, 0x0010}, {0x0020, 0x0040}}
+
+// mediaKeys maps HID consumer usages to virtual keys.
+var mediaKeys = map[uint16]uint16{
+	0x00B5: 0xB0, // next track
+	0x00B6: 0xB1, // previous track
+	0x00CD: 0xB3, // play or pause
+	0x00E2: 0xAD, // mute
+	0x00E9: 0xAF, // volume up
+	0x00EA: 0xAE, // volume down
+}
+
+type windowsInjector struct {
+	// leds is refreshed by the window thread, see ui.refresh.
+	leds atomic.Uint32
+}
+
+func sendKeys(inputs ...keyboardInput) {
+	procSendInput.Call(uintptr(len(inputs)), uintptr(unsafe.Pointer(&inputs[0])), inputSize)
+}
+
+func sendMouse(in mouseInput) {
+	in.kind = inputMouse
+	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), inputSize)
+}
+
+func scanInput(scan uint16, extended, down bool) keyboardInput {
+	in := keyboardInput{kind: inputKeyboard, scan: scan, flags: keyScanCode}
 	if extended {
-		in.flags |= flagExtended
+		in.flags |= keyExtended
 	}
 	if !down {
-		in.flags |= flagKeyUp
+		in.flags |= keyUp
 	}
-	if n, _, err := sendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in)); n != 1 {
-		log.Print("Windows blocked a key press: ", err)
+	return in
+}
+
+func (*windowsInjector) Key(scan uint16, extended, down bool) {
+	sendKeys(scanInput(scan, extended, down))
+}
+
+func (*windowsInjector) Button(index int, down bool) {
+	flags := mouseButtons[index]
+	if down {
+		sendMouse(mouseInput{flags: flags[0]})
+	} else {
+		sendMouse(mouseInput{flags: flags[1]})
 	}
 }
 
-func (windowsInjector) LEDs() byte {
-	var leds byte
-	if toggled(vkNumLock) {
-		leds |= 1
-	}
-	if toggled(vkCapital) {
-		leds |= 2
-	}
-	return leds
+func (*windowsInjector) Move(dx, dy int) {
+	sendMouse(mouseInput{dx: int32(dx), dy: int32(dy), flags: mouseMove})
 }
 
-func toggled(vk uintptr) bool {
-	state, _, _ := getKeyState.Call(vk)
-	return state&1 != 0
+func (*windowsInjector) Wheel(amount int, horizontal bool) {
+	in := mouseInput{data: uint32(int32(amount)), flags: mouseWheel}
+	if horizontal {
+		in.flags = mouseHWheel
+	}
+	sendMouse(in)
 }
+
+func (*windowsInjector) Media(usage uint16) {
+	if vk, ok := mediaKeys[usage]; ok {
+		sendKeys(
+			keyboardInput{kind: inputKeyboard, vk: vk, flags: keyExtended},
+			keyboardInput{kind: inputKeyboard, vk: vk, flags: keyExtended | keyUp},
+		)
+	}
+}
+
+func (*windowsInjector) Text(text string) {
+	var inputs []keyboardInput
+	for _, r := range text {
+		switch r {
+		case '\r':
+		case '\n':
+			inputs = append(inputs, scanInput(scanEnter, false, true), scanInput(scanEnter, false, false))
+		case '\t':
+			inputs = append(inputs, scanInput(scanTab, false, true), scanInput(scanTab, false, false))
+		default:
+			for _, unit := range utf16.Encode([]rune{r}) {
+				inputs = append(inputs,
+					keyboardInput{kind: inputKeyboard, scan: unit, flags: keyUnicode},
+					keyboardInput{kind: inputKeyboard, scan: unit, flags: keyUnicode | keyUp},
+				)
+			}
+		}
+	}
+	if len(inputs) > 0 {
+		sendKeys(inputs...)
+	}
+}
+
+func (w *windowsInjector) LEDs() byte { return byte(w.leds.Load()) }

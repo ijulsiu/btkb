@@ -15,6 +15,7 @@ func startServer(t *testing.T, r *recorder) *server {
 
 func startServerWith(t *testing.T, r *recorder, timeout, stall time.Duration) *server {
 	t.Helper()
+	t.Parallel()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -139,4 +140,54 @@ func TestStalledPhoneReleasesKeysButStaysConnected(t *testing.T) {
 	waitFor(t, r, "-0E")
 	tx.write(c, report(0, 0x04))
 	waitFor(t, r, "+1E")
+}
+
+func TestPhoneLearnsTheProtocolVersionFromTheHello(t *testing.T) {
+	r := &recorder{}
+	s := startServer(t, r)
+	c, err := net.Dial("tcp", s.listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(2 * time.Second))
+	hello := make([]byte, 5)
+	if _, err := c.Read(hello); err != nil || string(hello) != "BTKB2" {
+		t.Errorf("got %q %v", hello, err)
+	}
+}
+
+func TestStatusFollowsTheConnection(t *testing.T) {
+	r := &recorder{}
+	s := startServer(t, r)
+	if s.connected() {
+		t.Error("connected before any phone")
+	}
+	c, tx, _ := dial(t, s, testCode)
+	tx.write(c, report(0, 0x04))
+	waitFor(t, r, "+1E")
+	if !s.connected() {
+		t.Error("not connected after a report")
+	}
+	c.Close()
+	waitFor(t, r, "-1E")
+	for end := time.Now().Add(time.Second); s.connected(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("still connected")
+		}
+	}
+}
+
+func TestNewCodeLocksOutTheOldOne(t *testing.T) {
+	r := &recorder{}
+	s := startServer(t, r)
+	c, tx, _ := dial(t, s, testCode)
+	tx.write(c, report(0, 0x04))
+	waitFor(t, r, "+1E")
+	s.setCode("ZZZZ-ZZZZ-ZZZZ-ZZZZ")
+	waitFor(t, r, "-1E")
+	c2, _, rx2 := dial(t, s, testCode)
+	if _, err := rx2.read(c2); err == nil {
+		t.Error("old code still accepted")
+	}
 }

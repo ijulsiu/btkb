@@ -87,12 +87,12 @@ func TestWrongKeyDirectionOrSessionIsRejected(t *testing.T) {
 func TestWireFormatMatchesAndroid(t *testing.T) {
 	c := newCipher(codeKey("0123-4567-89AB-CDEF"), "c2s", seq(0), seq(100))
 	var wire bytes.Buffer
-	c.write(&wire, []byte{2, 0, 4, 0, 0, 0, 0, 0})
-	c.write(&wire, make([]byte, 8))
+	c.write(&wire, []byte{msgKeys, 2, 0, 4, 0, 0, 0, 0, 0})
+	c.write(&wire, []byte{msgText, 0xC3, 0xA9})
 	if got := hex.EncodeToString(wire.Bytes()); got != wireVector {
 		t.Errorf("got %s", got)
 	}
 }
 
-const wireVector = "18c894852ad331e5dca4217ed340a167b2e2fa76c55ed3dcef" +
-	"18f3289a4b1d2f1efbcb30e7fb2dbf791c8a627636808fe760"
+const wireVector = "19cb96812ed331e5dcb716894d77564912cf593cf38108bc2798" +
+	"13f7eb338fc7208ca36918e0b9fd860eb3849bbc"

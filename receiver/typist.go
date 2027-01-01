@@ -1,18 +1,28 @@
 package main
 
 import (
+	"encoding/binary"
 	"slices"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 type injector interface {
 	Key(scan uint16, extended, down bool)
+	// Button presses or releases a mouse button: 0 left, 1 right, 2 middle.
+	Button(index int, down bool)
+	Move(dx, dy int)
+	// Wheel scrolls in units of 1/120 notch: up and right are positive.
+	Wheel(amount int, horizontal bool)
+	// Media taps a key from the HID consumer page, such as volume up.
+	Media(usage uint16)
+	Text(text string)
 	// LEDs returns the HID keyboard LED byte: bit 1 is Caps Lock.
 	LEDs() byte
 }
 
-// typist turns HID keyboard reports into key events.
+// typist turns messages from the phone into input events.
 type typist struct {
 	out             injector
 	delay, interval time.Duration
@@ -20,6 +30,7 @@ type typist struct {
 	mu     sync.Mutex
 	mods   byte
 	keys   []byte
+	button byte // mouse buttons held
 	repeat byte // key being repeated, 0 for none
 	timer  *time.Timer
 }
@@ -28,19 +39,54 @@ func newTypist(out injector) *typist {
 	return &typist{out: out, delay: 400 * time.Millisecond, interval: 33 * time.Millisecond}
 }
 
-func (t *typist) Apply(report []byte) {
-	if len(report) != 8 {
+// Handle plays one message. Malformed and unknown messages are ignored.
+func (t *typist) Handle(msg []byte) {
+	if len(msg) < 2 {
 		return
 	}
+	kind, body := msg[0], msg[1:]
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.set(report[0], report[2:])
+	switch {
+	case kind == msgKeys && len(body) == 8:
+		t.set(body[0], body[2:])
+	case kind == msgMouse && len(body) == 9:
+		t.setButtons(body[0])
+		t.move(body[1:])
+	case kind == msgMedia && len(body) == 2:
+		t.out.Media(binary.BigEndian.Uint16(body))
+	case kind == msgText && utf8.Valid(body):
+		t.out.Text(string(body))
+	}
+}
+
+func (t *typist) setButtons(buttons byte) {
+	for i := range 3 {
+		if changed := buttons ^ t.button; changed&(1<<i) != 0 {
+			t.out.Button(i, buttons&(1<<i) != 0)
+		}
+	}
+	t.button = buttons
+}
+
+func (t *typist) move(body []byte) {
+	value := func(i int) int { return int(int16(binary.BigEndian.Uint16(body[2*i:]))) }
+	if dx, dy := value(0), value(1); dx != 0 || dy != 0 {
+		t.out.Move(dx, dy)
+	}
+	if v := value(2); v != 0 {
+		t.out.Wheel(v, false)
+	}
+	if v := value(3); v != 0 {
+		t.out.Wheel(v, true)
+	}
 }
 
 func (t *typist) Release() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.set(0, nil)
+	t.setButtons(0)
 }
 
 func (t *typist) set(mods byte, slots []byte) {

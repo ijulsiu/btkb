@@ -18,6 +18,16 @@ import (
 //	hello:  magic + 16 random bytes, sent by both sides
 //	frames: 1 length byte + AES-256-GCM ciphertext, nonce = frame counter
 //
+// Inside a frame from the phone, the first byte is the message type. Integers are
+// big endian:
+//
+//	msgKeys:  modifier bits, reserved byte, 6 HID usages
+//	msgMouse: button bits, then int16 dx, dy, wheel, horizontal wheel (1/120 notch)
+//	msgMedia: uint16 usage from the HID consumer page
+//	msgText:  UTF-8 text
+//
+// Frames to the phone hold one byte, the HID keyboard LEDs.
+//
 // Keys come from the pairing code and both random values, so frames cannot be
 // replayed in another connection. The code carries 80 random bits, which is too
 // many to guess offline from captured traffic.
@@ -27,7 +37,14 @@ const (
 	codeAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 )
 
-var magic = []byte("BTKB1")
+const (
+	msgKeys  = 1
+	msgMouse = 2
+	msgMedia = 3
+	msgText  = 4
+)
+
+var magic = []byte("BTKB2")
 
 // normalizeCode accepts lower case, any separators, and O, I, L typed for 0, 1, 1.
 func normalizeCode(code string) string {

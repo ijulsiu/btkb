@@ -42,7 +42,8 @@ func (s *server) serve() error {
 func (s *server) handle(c net.Conn) {
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(s.timeout))
-	tx, rx, err := serverHandshake(c, s.key)
+	key := s.currentKey()
+	tx, rx, err := serverHandshake(c, key)
 	if err != nil {
 		return
 	}
@@ -50,44 +51,59 @@ func (s *server) handle(c net.Conn) {
 	if tx.write(c, []byte{s.leds.LEDs()}) != nil {
 		return
 	}
-	report, err := rx.read(c)
+	msg, err := rx.read(c)
 	if err != nil {
 		log.Printf("%s: refused, wrong code", c.RemoteAddr())
 		return
 	}
-	s.activate(c)
+	if !s.activate(c, key) {
+		return
+	}
 	log.Printf("%s: connected", c.RemoteAddr())
 	done := make(chan struct{})
 	defer close(done)
 	go s.sendLEDs(c, tx, done)
-	// Phones report every 300 ms. If Wi-Fi stalls, a held Backspace must not keep repeating.
-	idle := time.AfterFunc(s.stall, func() { s.apply(c, make([]byte, 8)) })
+	// Phones msg every 300 ms. If Wi-Fi stalls, a held Backspace must not keep repeating.
+	idle := time.AfterFunc(s.stall, func() { s.release(c) })
 	defer idle.Stop()
 	for err == nil {
 		idle.Reset(s.stall)
-		s.apply(c, report)
+		s.apply(c, msg)
 		c.SetReadDeadline(time.Now().Add(s.timeout))
-		report, err = rx.read(c)
+		msg, err = rx.read(c)
 	}
 	s.deactivate(c)
 	log.Printf("%s: disconnected", c.RemoteAddr())
 }
 
-func (s *server) activate(c net.Conn) {
+// activate refuses a phone whose code was replaced while it was connecting.
+func (s *server) activate(c net.Conn, key [32]byte) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.key != key {
+		return false
+	}
 	if s.active != nil {
 		s.active.Close()
 		s.typist.Release()
 	}
 	s.active = c
+	return true
 }
 
-func (s *server) apply(c net.Conn, report []byte) {
+func (s *server) apply(c net.Conn, msg []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.active == c {
-		s.typist.Apply(report)
+		s.typist.Handle(msg)
+	}
+}
+
+func (s *server) release(c net.Conn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active == c {
+		s.typist.Release()
 	}
 }
 
@@ -120,4 +136,28 @@ func (s *server) sendLEDs(c net.Conn, tx *frameCipher, done <-chan struct{}) {
 		case <-tick.C:
 		}
 	}
+}
+
+func (s *server) connected() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.active != nil
+}
+
+// setCode disconnects the phone. Only phones that know the new code can come back.
+func (s *server) setCode(code string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.key = codeKey(code)
+	if s.active != nil {
+		s.active.Close()
+		s.active = nil
+		s.typist.Release()
+	}
+}
+
+func (s *server) currentKey() [32]byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.key
 }
