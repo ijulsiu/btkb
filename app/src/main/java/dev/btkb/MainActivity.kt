@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
@@ -415,7 +416,12 @@ class MainActivity : Activity() {
         }
         connectButton = barButton(R.string.connect) { connect() }
         moreButton = barButton(R.string.more) { showMore() }
-        tabs = Panel.entries.associateWith { tab -> barButton(tab.title) { show(tab) }.apply { background = tabBackground() } }
+        tabs = Panel.entries.associateWith { tab ->
+            barButton(tab.title) { show(tab) }.apply {
+                background = tabBackground()
+                setPadding(side, 0, side, 0)
+            }
+        }
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(side, 0, 0, 0)
@@ -437,22 +443,25 @@ class MainActivity : Activity() {
             addView(panels, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             setOnApplyWindowInsetsListener { v, insets ->
                 val cutout = insets.displayCutout
+                val covered = coveredEdges(insets)
                 v.setPadding(
-                    cutout?.safeInsetLeft ?: 0, cutout?.safeInsetTop ?: 0, cutout?.safeInsetRight ?: 0,
-                    maxOf(cutout?.safeInsetBottom ?: 0, typingKeyboardHeight(insets)),
+                    maxOf(cutout?.safeInsetLeft ?: 0, covered.left),
+                    maxOf(cutout?.safeInsetTop ?: 0, covered.top),
+                    maxOf(cutout?.safeInsetRight ?: 0, covered.right),
+                    maxOf(cutout?.safeInsetBottom ?: 0, covered.bottom),
                 )
                 insets
             }
         }
     }
 
+    /** What the phone's own keyboard covers, and the navigation buttons that Android shows with it. */
     @Suppress("DEPRECATION") // The replacement needs API 30.
-    private fun typingKeyboardHeight(insets: WindowInsets) =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            insets.getInsets(WindowInsets.Type.ime()).bottom
-        } else {
-            insets.systemWindowInsetBottom
-        }
+    private fun coveredEdges(insets: WindowInsets): Rect {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return Rect(0, 0, 0, insets.systemWindowInsetBottom)
+        val edges = insets.getInsets(WindowInsets.Type.ime() or WindowInsets.Type.navigationBars())
+        return Rect(edges.left, edges.top, edges.right, edges.bottom)
+    }
 
     private fun buildShortcuts(): View {
         fun keys(label: Int, modifiers: Int, usage: Int) = Shortcut(label) { keyboardView.chord(modifiers, usage) }
