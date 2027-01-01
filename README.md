@@ -17,7 +17,7 @@ Use a US keyboard layout in Windows. The app sends key positions, so other layou
 
 1. Put the phone and the Ally on the same network. The phone's own hotspot works too. Windows usually treats a hotspot as a public network, so allow the receiver in the firewall for public networks.
 2. On the Ally, extract `btkb-receiver.exe` to a folder where it can stay, and open it. If Windows Firewall asks, allow it for the network type you use. It shows a code and an address, and asks whether to start with Windows.
-3. In BTKB, choose **More > Use Wi-Fi**, tap **Pair** and enter the code. The address fills in by itself when the phone finds the PC.
+3. Open BTKB. It looks for PCs by itself and opens pairing when it finds one. Enter the code. If nothing happens, tap **Pair** and type the address too. In Bluetooth mode, choose **More > Use Wi-Fi** first.
 
 The receiver then stays in the tray, next to the clock. Click its icon to see the code again, make a new code, turn starting with Windows on or off, or exit. If you move the file later, turn **Start with Windows** off and on again.
 
@@ -27,7 +27,7 @@ Everything sent is encrypted with AES-256-GCM. Windows does not let the receiver
 
 ## Pair over Bluetooth
 
-1. If the phone is already in the Ally's Bluetooth device list, remove it there. Windows only finds the keyboard while pairing.
+1. In BTKB, choose **More > Use Bluetooth**. If the phone is already in the Ally's Bluetooth device list, remove it there. Windows only finds the keyboard while pairing.
 2. Open BTKB, allow the Bluetooth permission, tap **Pair**, then **Make phone visible**.
 3. On the Ally: Settings > Bluetooth & devices > Add device > Bluetooth, then pick the phone.
 4. Accept the code on both screens. Keep BTKB open while pairing.

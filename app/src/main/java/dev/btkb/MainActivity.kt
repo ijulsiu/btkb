@@ -35,6 +35,8 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -58,6 +60,18 @@ class MainActivity : Activity() {
     private var useWifi = false
     private val link: KeyboardLink? get() = if (useWifi) wifi else hid
     private var panel = Panel.KEYS
+
+    /** Runs while no PC is paired. Opens pairing once per start of the app, so that Cancel means no. */
+    private val firstSearch = PcSearch { pcs ->
+        runOnUiThread {
+            if (pairingOffered || !shouldSearch()) return@runOnUiThread
+            pairingOffered = true
+            pairWifi(pcs)
+        }
+    }
+    private var pairingOffered = false
+    private var onScreen = false
+    private var pairing = false
     private val updater by lazy { Updater(this) }
 
     private enum class Panel(val title: Int) {
@@ -89,7 +103,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        useWifi = prefs.getBoolean(USE_WIFI, false)
+        // Wi-Fi works on every phone, so it comes first unless Bluetooth was used before.
+        useWifi = prefs.getBoolean(USE_WIFI, !prefs.contains(HidKeyboard.LAST_HOST))
         setContentView(buildLayout())
         hideSystemBars()
         wifi = WifiKeyboard(
@@ -115,12 +130,15 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        onScreen = true
         startLink()
     }
 
     override fun onStop() {
         releaseAll()
         link?.pause()
+        onScreen = false
+        updateSearch()
         super.onStop()
     }
 
@@ -152,7 +170,12 @@ class MainActivity : Activity() {
     private fun startLink() {
         if (useWifi || bluetoothReady()) link?.start()
         render()
+        updateSearch()
     }
+
+    private fun shouldSearch() = onScreen && useWifi && !wifi.isPaired && !pairing
+
+    private fun updateSearch() = if (shouldSearch() && !pairingOffered) firstSearch.start() else firstSearch.stop()
 
     private fun stopLink() {
         if (useWifi || hasPermissions()) link?.stop()
@@ -312,16 +335,20 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun pairWifi() {
+    private fun pairWifi(alreadyFound: List<WifiDiscovery.Pc> = emptyList()) {
+        pairing = true
+        updateSearch()
         val space = (20 * resources.displayMetrics.density).toInt()
-        val search = TextView(this).apply { setText(R.string.wifi_searching) }
+        val searchText = TextView(this)
+        val choices = RadioGroup(this)
         val address = dialogField(R.string.wifi_address, InputType.TYPE_TEXT_VARIATION_URI)
         val code = dialogField(R.string.wifi_code, InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(space, space / 2, space, 0)
             addView(TextView(context).apply { setText(R.string.wifi_steps) })
-            addView(search)
+            addView(searchText)
+            addView(choices)
             addView(address)
             addView(code)
         }
@@ -331,7 +358,39 @@ class MainActivity : Activity() {
             .setPositiveButton(R.string.connect, null)
             .setNegativeButton(R.string.cancel, null)
             .show()
-        var found: WifiDiscovery.Pc? = null
+        var found = emptyList<WifiDiscovery.Pc>()
+        fun choose(pc: WifiDiscovery.Pc) {
+            address.setText(pc.address)
+            code.requestFocus()
+        }
+        fun showFound(pcs: List<WifiDiscovery.Pc>) {
+            found = pcs
+            searchText.text = when (pcs.size) {
+                0 -> getString(R.string.wifi_searching)
+                1 -> getString(R.string.wifi_found, pcs[0].name)
+                else -> getString(R.string.wifi_found_several)
+            }
+            if (pcs.size == 1 && address.text.isEmpty()) choose(pcs[0])
+            choices.removeAllViews()
+            if (pcs.size < 2) return
+            for (pc in pcs) {
+                val button = RadioButton(this).apply {
+                    id = View.generateViewId()
+                    text = getString(R.string.wifi_choice, pc.name, pc.address)
+                    setOnClickListener { choose(pc) }
+                }
+                choices.addView(button)
+                if (address.text.toString() == pc.address) choices.check(button.id)
+            }
+        }
+        showFound(alreadyFound)
+        val search = PcSearch { pcs -> runOnUiThread { if (dialog.isShowing) showFound(pcs) } }
+        search.start()
+        dialog.setOnDismissListener {
+            search.stop()
+            pairing = false
+            updateSearch()
+        }
         // Set here, not in the builder, so that a typing mistake keeps the dialog open.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val typedAddress = address.text.toString().trim()
@@ -341,19 +400,8 @@ class MainActivity : Activity() {
             } else if (!WifiProtocol.isCode(typedCode)) {
                 code.error = getString(R.string.wifi_code_invalid)
             } else {
-                wifi.pair(typedAddress, typedCode, found?.takeIf { it.address == typedAddress }?.name)
+                wifi.pair(typedAddress, typedCode, found.find { it.address == typedAddress }?.name)
                 dialog.dismiss()
-            }
-        }
-        thread {
-            val pc = WifiDiscovery.find(name = null)
-            runOnUiThread {
-                found = pc
-                search.text = if (pc == null) getString(R.string.wifi_not_found) else getString(R.string.wifi_found, pc.name)
-                if (pc != null && address.text.isEmpty()) {
-                    address.setText(pc.address)
-                    code.requestFocus()
-                }
             }
         }
     }

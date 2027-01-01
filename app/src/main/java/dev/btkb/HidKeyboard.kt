@@ -196,9 +196,9 @@ class HidKeyboard(
         }
     }
 
-    private companion object {
+    companion object {
         const val LAST_HOST = "last_host"
-        const val RETRY_MS = 1000L
-        const val TYPING_MS = 12L
+        private const val RETRY_MS = 1000L
+        private const val TYPING_MS = 12L
     }
 }

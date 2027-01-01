@@ -38,4 +38,13 @@ class WifiDiscoveryTest {
     }
 
     @Test fun givesUpWhenNobodyAnswers() = assertNull(find())
+
+    @Test fun findsEveryReceiverOnce() {
+        answerWith("BTKB!ROG-ALLY", "garbage", "BTKB!ROG-ALLY", "BTKB!DESK")
+        val all = WifiDiscovery.findAll(listOf(loopback), receiver.localPort, timeoutMs = 300)
+        assertEquals(listOf("ROG-ALLY", "DESK"), all.map { it.name })
+    }
+
+    @Test fun findsNothingWhenNobodyAnswers() =
+        assertEquals(emptyList<WifiDiscovery.Pc>(), WifiDiscovery.findAll(listOf(loopback), receiver.localPort, timeoutMs = 50))
 }

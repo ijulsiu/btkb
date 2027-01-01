@@ -22,15 +22,16 @@
 
     <string name="use_wifi">Use Wi-Fi</string>
     <string name="use_bluetooth">Use Bluetooth</string>
-    <string name="status_wifi_new">Open btkb-receiver on your PC, then tap Pair.</string>
+    <string name="status_wifi_new">Looking for your PC. Open btkb-receiver there, or tap Pair.</string>
     <string name="status_wifi_ready">Not connected. Tap Connect for %1$s.</string>
     <string name="status_wifi_unreachable">Cannot reach %1$s. Trying again. Is btkb-receiver running there, on the same Wi-Fi?</string>
     <string name="status_wifi_wrong_code">Wrong code. Tap Pair and enter the code shown on the PC.</string>
     <string name="wifi_title">Pair over Wi-Fi</string>
     <string name="wifi_steps">Open btkb-receiver on your PC. It shows a code and an address.</string>
-    <string name="wifi_searching">Looking for your PC</string>
+    <string name="wifi_searching">Looking for your PC. If it does not show up, type its address.</string>
     <string name="wifi_found">Found %1$s</string>
-    <string name="wifi_not_found">No PC found. Type the address it shows.</string>
+    <string name="wifi_found_several">Found several PCs. Choose one:</string>
+    <string name="wifi_choice">%1$s (%2$s)</string>
     <string name="wifi_address">Address, for example 192.168.1.20</string>
     <string name="wifi_code">Code, 16 letters and digits</string>
     <string name="wifi_address_missing">Enter the address shown on the PC</string>
