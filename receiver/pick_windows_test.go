@@ -76,3 +76,23 @@ func TestWindowsPicksATappedPlace(t *testing.T) {
 		t.Error("stays after the stop")
 	}
 }
+
+func TestWindowsShowsTheGameWhilePicking(t *testing.T) {
+	if desktop := os.Getenv("BTKB_DESKTOP"); desktop == "" || desktop == "wine" {
+		t.Skip("needs a Windows desktop with transparency")
+	}
+	out := &windowsInjector{}
+	w, _, _ := procGetSystemMetrics.Call(screenWidth)
+	h, _, _ := procGetSystemMetrics.Call(screenHeight)
+	out.ShowRing(touchPoint{x: 0.5, y: 0.5}, 0.2)
+	out.StartPick(func(x, y float64) {})
+	time.Sleep(time.Second)
+	dc, _, _ := procGetDC.Call(0)
+	color, _, _ := gdi32.NewProc("GetPixel").Call(dc, w/2, h/2)
+	procReleaseDC.Call(0, dc)
+	out.StopPick()
+	out.HideRing()
+	if red := color & 0xFF; red < 130 || red > 200 {
+		t.Errorf("white shines through as %06x", color)
+	}
+}
