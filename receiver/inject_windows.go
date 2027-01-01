@@ -200,25 +200,28 @@ var touchFlags = [...]uint32{
 	touchUp:   pointerUp,
 }
 
-// touchReady allows one injected finger, which does not disturb real ones.
+// touchReady allows injected fingers, which do not disturb real ones.
 var touchReady = sync.OnceValue(func() bool {
 	if procInitTouch.Find() != nil || procInjectTouch.Find() != nil {
 		return false
 	}
-	ok, _, _ := procInitTouch.Call(1, touchFeedbackDefault)
+	ok, _, _ := procInitTouch.Call(fingers, touchFeedbackDefault)
 	return ok != 0
 })
 
-func (*windowsInjector) Touch(phase touchPhase, at touchPoint) bool {
+func (*windowsInjector) Touch(frame []fingerFrame) bool {
 	if !touchReady() {
 		return false
 	}
 	width, _, _ := procGetSystemMetrics.Call(0)
 	height, _, _ := procGetSystemMetrics.Call(1)
-	x, y := at.pixel(int32(width), int32(height))
-	info := touchInfo{kind: pointerTouch, flags: touchFlags[phase], pixel: point{x, y}, touchMask: contactArea}
-	info.contact = rect{x - contactRadius, y - contactRadius, x + contactRadius, y + contactRadius}
-	ok, _, _ := procInjectTouch.Call(1, uintptr(unsafe.Pointer(&info)))
+	infos := make([]touchInfo, len(frame))
+	for i, f := range frame {
+		x, y := f.at.pixel(int32(width), int32(height))
+		infos[i] = touchInfo{kind: pointerTouch, id: uint32(f.id), flags: touchFlags[f.phase], pixel: point{x, y}, touchMask: contactArea}
+		infos[i].contact = rect{x - contactRadius, y - contactRadius, x + contactRadius, y + contactRadius}
+	}
+	ok, _, _ := procInjectTouch.Call(uintptr(len(infos)), uintptr(unsafe.Pointer(&infos[0])))
 	return ok != 0
 }
 

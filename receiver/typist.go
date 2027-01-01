@@ -18,8 +18,8 @@ type injector interface {
 	// Media taps a key from the HID consumer page, such as volume up.
 	Media(usage uint16)
 	Text(text string)
-	// Touch plays one frame of a touch on the main screen. It returns false when Windows refuses.
-	Touch(phase touchPhase, at touchPoint) bool
+	// Touch plays one frame of the fingers on the main screen. It returns false when Windows refuses.
+	Touch(frame []fingerFrame) bool
 	// ShowRing draws a circle on the main screen. Its size is the radius in screen heights.
 	ShowRing(at touchPoint, size float64)
 	HideRing()
@@ -30,7 +30,7 @@ type injector interface {
 // typist turns messages from the phone into input events.
 type typist struct {
 	out             injector
-	finger          finger
+	hand            hand
 	delay, interval time.Duration
 
 	mu     sync.Mutex
@@ -44,7 +44,7 @@ type typist struct {
 }
 
 func newTypist(out injector) *typist {
-	return &typist{out: out, finger: finger{out: out}, delay: 400 * time.Millisecond, interval: 33 * time.Millisecond}
+	return &typist{out: out, hand: hand{out: out}, delay: 400 * time.Millisecond, interval: 33 * time.Millisecond}
 }
 
 // Handle plays one message. Malformed and unknown messages are ignored.
@@ -65,12 +65,26 @@ func (t *typist) Handle(msg []byte) {
 		t.out.Media(binary.BigEndian.Uint16(body))
 	case kind == msgText && utf8.Valid(body):
 		t.out.Text(string(body))
-	case kind == msgTouch && len(body) == 11 && body[0] != 0:
-		t.finger.press(parseTouch(body[1:]))
 	case kind == msgTouch && len(body) == 11:
-		t.finger.lift()
+		t.drag(moveFinger, body)
+	case kind == msgCamera && len(body) == 11:
+		t.drag(cameraFinger, body)
+	case kind == msgTap && len(body) == 6 && body[0] >= 1 && body[0] < cameraFinger:
+		if body[1] != 0 {
+			t.hand.press(int(body[0]), touchPoint{x: part(body[2:]), y: part(body[4:])})
+		} else {
+			t.hand.lift(int(body[0]))
+		}
 	case kind == msgRing && len(body) == 7:
 		t.ring(body)
+	}
+}
+
+func (t *typist) drag(finger int, body []byte) {
+	if body[0] != 0 {
+		t.hand.press(finger, parseTouch(body[1:]))
+	} else {
+		t.hand.lift(finger)
 	}
 }
 
@@ -101,7 +115,7 @@ func (t *typist) Release() {
 	defer t.mu.Unlock()
 	t.set(0, nil)
 	t.setButtons(0)
-	t.finger.lift()
+	t.hand.release()
 	t.hideRing()
 }
 

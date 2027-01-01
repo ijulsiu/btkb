@@ -19,9 +19,11 @@ func (logInjector) Wheel(amount int, horizontal bool) {
 func (logInjector) Media(usage uint16) { log.Printf("media %X", usage) }
 func (logInjector) Text(text string)   { log.Printf("text %q", text) }
 
-func (logInjector) Touch(phase touchPhase, at touchPoint) bool {
-	x, y := at.pixel(1920, 1080)
-	log.Printf("touch %s %d %d", [...]string{"down", "move", "up"}[phase], x, y)
+func (logInjector) Touch(frame []fingerFrame) bool {
+	for _, f := range frame {
+		x, y := f.at.pixel(1920, 1080)
+		log.Printf("finger %d %s %d %d", f.id, [...]string{"down", "move", "up"}[f.phase], x, y)
+	}
 	return true
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -11,16 +12,24 @@ func touchMessage(down byte, dx, dy int16) []byte {
 	return []byte{msgTouch, down, 0x40, 0, 0x80, 0, 0x20, 0, byte(uint16(dx) >> 8), byte(dx), byte(uint16(dy) >> 8), byte(dy)}
 }
 
-func (r *recorder) Touch(phase touchPhase, at touchPoint) bool {
-	event := map[touchPhase]string{touchDown: "down", touchMove: "move", touchUp: "up"}[phase]
+func (r *recorder) Touch(frame []fingerFrame) bool {
 	r.mu.Lock()
 	refused := r.refuseTouch > 0
 	if refused {
 		r.refuseTouch--
-		event = "refused " + event
 	}
 	r.mu.Unlock()
-	r.add("touch %s %.2f %.2f %.3f %.3f", event, at.x, at.y, at.dx, at.dy)
+	for _, f := range frame {
+		name := "touch"
+		if f.id > 0 {
+			name = fmt.Sprintf("button %d", f.id)
+		}
+		event := map[touchPhase]string{touchDown: "down", touchMove: "move", touchUp: "up"}[f.phase]
+		if refused {
+			event = "refused " + event
+		}
+		r.add("%s %s %.2f %.2f %.3f %.3f", name, event, f.at.x, f.at.y, f.at.dx, f.at.dy)
+	}
 	return !refused
 }
 
@@ -87,7 +96,7 @@ func TestTouchRefusedByWindowsStartsAgain(t *testing.T) {
 	r.mu.Lock()
 	r.refuseTouch = 1
 	r.mu.Unlock()
-	time.Sleep(60 * time.Millisecond)
+	time.Sleep(100 * time.Millisecond)
 	ty.Handle(touchMessage(0, 0, 0))
 	expectTouches(t, r,
 		"touch down 0.25 0.50 0.000 0.000",
@@ -96,6 +105,97 @@ func TestTouchRefusedByWindowsStartsAgain(t *testing.T) {
 		"touch move 0.25 0.50 0.000 0.125",
 		"touch up 0.25 0.50 0.000 0.125",
 	)
+}
+
+// tapMessage holds or lifts button id at the middle of the right half.
+// WifiProtocolTest.kt on the phone has the same layout.
+func tapMessage(id, down byte) []byte { return []byte{msgTap, id, down, 0xC0, 0, 0x80, 0} }
+
+// landings drops the moves, which only keep a touch alive.
+func landings(events []string) (out []string) {
+	for _, e := range events {
+		if !strings.Contains(e, " move ") {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func TestButtonTouchesWhileWalking(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	ty.Handle(touchMessage(1, 32767, 0))
+	time.Sleep(50 * time.Millisecond)
+	ty.Handle(tapMessage(3, 1))
+	time.Sleep(60 * time.Millisecond)
+	ty.Handle(tapMessage(3, 0))
+	time.Sleep(60 * time.Millisecond)
+	ty.Handle(touchMessage(0, 0, 0))
+	got := strings.Join(landings(r.take()), ", ")
+	if want := "touch down 0.25 0.50 0.000 0.000, button 3 down 0.75 0.50 0.000 0.000, " +
+		"button 3 up 0.75 0.50 0.000 0.000, touch up 0.25 0.50 0.125 0.000"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// Games look at the screen once per picture and would miss a shorter tap.
+func TestQuickTapStaysLongEnough(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	start := time.Now()
+	ty.Handle(tapMessage(1, 1))
+	ty.Handle(tapMessage(1, 0))
+	if got := landings(r.take()); len(got) != 1 {
+		t.Fatalf("right after the tap: %q", got)
+	}
+	for len(landings(r.take())) == 0 {
+		if time.Since(start) > time.Second {
+			t.Fatal("never lifted")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if held := time.Since(start); held < shortestTouch {
+		t.Errorf("held for %v only", held)
+	}
+	time.Sleep(50 * time.Millisecond)
+	expect(t, r)
+}
+
+func TestReleaseLiftsEveryFinger(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	ty.Handle(touchMessage(1, 0, 0))
+	ty.Handle(tapMessage(11, 1))
+	r.take()
+	ty.Release()
+	if got := strings.Join(landings(r.take()), ", "); got != "touch up 0.25 0.50 0.000 0.000, button 11 up 0.75 0.50 0.000 0.000" {
+		t.Error(got)
+	}
+}
+
+func TestCameraPadIsAFingerOfItsOwn(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	ty.Handle(touchMessage(1, 0, 0))
+	camera := touchMessage(1, 0, 32767)
+	camera[0], camera[2] = msgCamera, 0xC0
+	ty.Handle(camera)
+	time.Sleep(70 * time.Millisecond)
+	camera[1] = 0
+	ty.Handle(camera)
+	got := strings.Join(landings(r.take()), ", ")
+	if want := "touch down 0.25 0.50 0.000 0.000, button 12 down 0.75 0.50 0.000 0.000, button 12 up 0.75 0.50 0.000 0.125"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	ty.Release()
+}
+
+func TestUnknownButtonIsIgnored(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	ty.Handle(tapMessage(0, 1))
+	ty.Handle(tapMessage(12, 1))
+	expect(t, r)
 }
 
 func TestTouchPixelsStayOnTheScreen(t *testing.T) {

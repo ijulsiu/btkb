@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"runtime"
 	"sync"
@@ -98,8 +97,9 @@ func TestWindowsDeliversTheTouch(t *testing.T) {
 	startX, startY := touchPoint{x: 0.25, y: 0.5}.pixel(int32(width), int32(height))
 	endX, endY := touchPoint{x: 0.25, y: 0.5, dx: 0.125}.pixel(int32(width), int32(height))
 
-	for _, camera := range []bool{false, true} {
-		t.Run(fmt.Sprintf("camera=%t", camera), func(t *testing.T) {
+	for _, during := range []string{"nothing else", "camera", "button"} {
+		t.Run(during, func(t *testing.T) {
+			camera, tap := during == "camera", during == "button"
 			w.take()
 			ty.Handle(touchMessage(1, 32767, 0))
 			if camera {
@@ -110,6 +110,12 @@ func TestWindowsDeliversTheTouch(t *testing.T) {
 					time.Sleep(16 * time.Millisecond)
 				}
 				ty.Handle([]byte{msgMouse, 0, 0, 0, 0, 0, 0, 0, 0, 0})
+			} else if tap {
+				time.Sleep(300 * time.Millisecond)
+				ty.Handle(tapMessage(3, 1))
+				time.Sleep(100 * time.Millisecond)
+				ty.Handle(tapMessage(3, 0))
+				time.Sleep(300 * time.Millisecond)
 			} else {
 				time.Sleep(time.Second)
 			}
@@ -130,8 +136,14 @@ func TestWindowsDeliversTheTouch(t *testing.T) {
 			t.Logf("down %d, update %d, up %d, right down %d, right up %d, mouse moves %d; first %+v last %+v",
 				count[wmPointerDown], count[wmPointerUpdate], count[wmPointerUp],
 				count[wmRightButtonDown], count[wmRightButtonUp], count[wmMouseMove], first, last)
-			if count[wmPointerDown] != 1 || count[wmPointerUp] != 1 {
+			if !tap && (count[wmPointerDown] != 1 || count[wmPointerUp] != 1) {
 				t.Errorf("the touch was interrupted: %d downs, %d ups", count[wmPointerDown], count[wmPointerUp])
+			}
+			if tap {
+				if count[wmPointerDown] != 2 || count[wmPointerUp] != 2 {
+					t.Errorf("want two touches, got %d downs, %d ups", count[wmPointerDown], count[wmPointerUp])
+				}
+				return
 			}
 			near := func(a, b int32) bool { return a-b <= 1 && b-a <= 1 }
 			if !near(first.x, startX) || !near(first.y, startY) {
