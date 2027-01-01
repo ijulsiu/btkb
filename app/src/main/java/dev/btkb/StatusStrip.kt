@@ -24,6 +24,7 @@ class StatusStrip(context: Context, onButton: () -> Unit) : LinearLayout(context
         gravity = Gravity.CENTER_VERTICAL
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         maxLines = 3
+        setPadding(0, px(4), 0, px(4))
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
     private val button = Button(context, null, android.R.attr.borderlessButtonStyle).apply {
