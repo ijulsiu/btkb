@@ -75,4 +75,4 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Release
 
-Raise `versionCode` and `versionName` in `app/build.gradle.kts`, then push a tag such as `v1.2`. GitHub Actions builds and publishes the release. It needs the repository secret `BTKB_KEYSTORE`, which is the signing key in base64. Without that same key, installed apps cannot be updated. Never commit the key.
+Raise `versionCode` and `versionName` in `app/build.gradle.kts`, then publish a release on GitHub with a new tag such as `v1.2`. GitHub Actions builds the app and the receiver and attaches them. It needs the repository secret `BTKB_KEYSTORE`, which is the signing key in base64. Without that same key, installed apps cannot be updated. Never commit the key.

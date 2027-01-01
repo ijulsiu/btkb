@@ -1,4 +1,5 @@
-# Push a tag such as v1.2 to build, test and publish that version.
+# Publish a release with a new tag such as v1.2, or push such a tag.
+# This builds and tests that version, then attaches the app and the receiver.
 # Needs the repository secret BTKB_KEYSTORE: the app's signing key, base64 encoded.
 name: Release
 
@@ -22,8 +23,8 @@ jobs:
       - name: Decide whether to build
         id: check
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::notice::Release $TAG already exists."
+          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx btkb.apk; then
+            echo "::notice::Release $TAG already has its files."
           elif [ -z "$KEYSTORE_BASE64" ]; then
             echo "::warning::The secret BTKB_KEYSTORE is missing, so no release was built."
           else
@@ -66,4 +67,6 @@ jobs:
 
       - name: Publish
         if: steps.check.outputs.build
-        run: gh release create "$TAG" --title "BTKB ${TAG#v}" --generate-notes dist/btkb.apk dist/btkb-receiver.exe dist/btkb-receiver.zip
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "BTKB ${TAG#v}" --generate-notes
+          gh release upload "$TAG" dist/btkb-receiver.exe dist/btkb-receiver.zip dist/btkb.apk
