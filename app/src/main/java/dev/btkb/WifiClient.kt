@@ -13,7 +13,7 @@ import kotlin.concurrent.thread
  * [onEvent] runs on a background thread. Nothing is reported after [close].
  */
 class WifiClient(
-    private val heartbeatMs: Long = 2000,
+    private val heartbeatMs: Long = 300,
     private val timeoutMs: Int = 6000,
     private val onEvent: (Event) -> Unit,
 ) {

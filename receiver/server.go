@@ -15,7 +15,8 @@ const (
 // server lets one phone type at a time. A newly authenticated phone replaces the old one.
 type server struct {
 	listener net.Listener
-	timeout  time.Duration // phones send at least every 2 s, so silence means they are gone
+	timeout  time.Duration // silence after which the phone is gone
+	stall    time.Duration // silence after which held keys are released
 	key      [32]byte
 	typist   *typist
 	leds     injector
@@ -25,7 +26,7 @@ type server struct {
 }
 
 func newServer(l net.Listener, code string, t *typist, leds injector) *server {
-	return &server{listener: l, timeout: 6 * time.Second, key: codeKey(code), typist: t, leds: leds}
+	return &server{listener: l, timeout: 6 * time.Second, stall: time.Second, key: codeKey(code), typist: t, leds: leds}
 }
 
 func (s *server) serve() error {
@@ -59,7 +60,11 @@ func (s *server) handle(c net.Conn) {
 	done := make(chan struct{})
 	defer close(done)
 	go s.sendLEDs(c, tx, done)
+	// Phones report every 300 ms. If Wi-Fi stalls, a held Backspace must not keep repeating.
+	idle := time.AfterFunc(s.stall, func() { s.apply(c, make([]byte, 8)) })
+	defer idle.Stop()
 	for err == nil {
+		idle.Reset(s.stall)
 		s.apply(c, report)
 		c.SetReadDeadline(time.Now().Add(s.timeout))
 		report, err = rx.read(c)

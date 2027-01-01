@@ -10,12 +10,17 @@ const testCode = "0123-4567-89AB-CDEF"
 
 func startServer(t *testing.T, r *recorder) *server {
 	t.Helper()
+	return startServerWith(t, r, 300*time.Millisecond, 300*time.Millisecond)
+}
+
+func startServerWith(t *testing.T, r *recorder, timeout, stall time.Duration) *server {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := newServer(l, testCode, newTypist(r), r)
-	s.timeout = 300 * time.Millisecond
+	s.timeout, s.stall = timeout, stall
 	go s.serve()
 	t.Cleanup(func() { l.Close() })
 	return s
@@ -123,4 +128,15 @@ func TestNewPhoneReplacesTheOldOne(t *testing.T) {
 	c2, tx2, _ := dial(t, s, testCode)
 	tx2.write(c2, report(0, 0x05))
 	waitFor(t, r, "-1E", "+30")
+}
+
+func TestStalledPhoneReleasesKeysButStaysConnected(t *testing.T) {
+	r := &recorder{}
+	s := startServerWith(t, r, 3*time.Second, 100*time.Millisecond)
+	c, tx, _ := dial(t, s, testCode)
+	tx.write(c, report(0, 0x2A))
+	waitFor(t, r, "+0E")
+	waitFor(t, r, "-0E")
+	tx.write(c, report(0, 0x04))
+	waitFor(t, r, "+1E")
 }
