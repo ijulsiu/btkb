@@ -10,7 +10,15 @@ import android.view.View
 
 /** A small picture of the PC's screen. Drag the ring to where the game has its joystick. */
 @SuppressLint("ViewConstructor") // Created in code only.
-class SpotView(context: Context, var spot: TouchSpot) : View(context) {
+class SpotView(context: Context, spot: TouchSpot, private val onMove: (TouchSpot) -> Unit) : View(context) {
+    var spot = spot
+        private set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+            onMove(value)
+        }
+
     private val density = resources.displayMetrics.density
     private val screen = RectF()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -21,7 +29,6 @@ class SpotView(context: Context, var spot: TouchSpot) : View(context) {
 
     fun resize(size: Float) {
         spot = spot.copy(size = size)
-        invalidate()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -59,7 +66,6 @@ class SpotView(context: Context, var spot: TouchSpot) : View(context) {
             x = ((event.x - screen.left) / screen.width()).coerceIn(0f, 1f),
             y = ((event.y - screen.top) / screen.height()).coerceIn(0f, 1f),
         )
-        invalidate()
         return true
     }
 

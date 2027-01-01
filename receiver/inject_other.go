@@ -25,4 +25,10 @@ func (logInjector) Touch(phase touchPhase, at touchPoint) bool {
 	return true
 }
 
+func (logInjector) ShowRing(at touchPoint, size float64) {
+	x, y := at.pixel(1920, 1080)
+	log.Printf("ring %d %d radius %.0f", x, y, size*1080)
+}
+func (logInjector) HideRing() { log.Print("no ring") }
+
 func (logInjector) LEDs() byte { return 0 }

@@ -81,4 +81,11 @@ class WifiProtocolTest {
         assertEquals("0501ffff800040007fff8001", hex(TouchReport(spot, held = true, dx = 1f, dy = -1f)))
         assertEquals("0500ffff8000400000000000", hex(TouchReport(spot, held = false, dx = 0f, dy = 0f)))
     }
+
+    /** The receiver's ringMessage in ring_test.go has the same layout. */
+    @Test fun ringMessageShowsOrHides() {
+        fun hex(spot: TouchSpot?) = WifiProtocol.ring(spot).joinToString("") { "%02x".format(it) }
+        assertEquals("0601ffff80004000", hex(TouchSpot(x = 1f, y = 0.5f, size = 0.25f)))
+        assertEquals("0600000000000000", hex(null))
+    }
 }

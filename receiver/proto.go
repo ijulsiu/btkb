@@ -27,6 +27,8 @@ import (
 //	msgText:  UTF-8 text
 //	msgTouch: 1 to hold or 0 to lift, then uint16 x, y (65535 = the far edge of the screen)
 //	          and size (65535 = the screen's height), then int16 dx, dy (32767 = size)
+//	msgRing:  1 to show or 0 to hide, then x, y and size as in msgTouch. Shows where
+//	          the phone will touch while that place is being chosen
 //
 // Frames to the phone hold one byte, the HID keyboard LEDs.
 //
@@ -45,6 +47,7 @@ const (
 	msgMedia = 3
 	msgText  = 4
 	msgTouch = 5
+	msgRing  = 6
 )
 
 var magic = []byte("BTKB3")

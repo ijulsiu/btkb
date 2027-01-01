@@ -30,6 +30,7 @@ object WifiProtocol {
     private const val MEDIA: Byte = 3
     private const val TEXT: Byte = 4
     private const val TOUCH: Byte = 5
+    private const val RING: Byte = 6
     private val MAGIC = "BTKB3".toByteArray()
     private const val NAME_LENGTH = 4 // "BTKB", followed by the version
 
@@ -53,12 +54,17 @@ object WifiProtocol {
     fun media(usage: Int): ByteArray = ByteBuffer.allocate(3).put(MEDIA).putShort(usage.toShort()).array()
 
     fun touch(report: TouchReport): ByteArray {
-        fun part(value: Float) = (value * 0xFFFF).roundToInt().toShort()
         fun signed(value: Float) = (value * Short.MAX_VALUE).roundToInt().toShort()
         return ByteBuffer.allocate(12).put(TOUCH).put(if (report.held) 1 else 0)
             .putShort(part(report.spot.x)).putShort(part(report.spot.y)).putShort(part(report.spot.size))
             .putShort(signed(report.dx)).putShort(signed(report.dy)).array()
     }
+
+    /** Shows on the PC where [TouchStick] will touch, or hides that again when [spot] is null. */
+    fun ring(spot: TouchSpot?): ByteArray = ByteBuffer.allocate(8).put(RING).put(if (spot != null) 1 else 0)
+        .putShort(part(spot?.x ?: 0f)).putShort(part(spot?.y ?: 0f)).putShort(part(spot?.size ?: 0f)).array()
+
+    private fun part(value: Float) = (value * 0xFFFF).roundToInt().toShort()
 
     /** Splits [text] into messages that fit a frame, never inside a character. */
     fun text(text: String): List<ByteArray> {

@@ -221,7 +221,7 @@ class MainActivity : Activity() {
     }
 
     private fun chooseMovePad() {
-        val spotView = SpotView(this, TouchSpot.parse(prefs.getString(TOUCH_SPOT, null)))
+        val spotView = SpotView(this, TouchSpot.parse(prefs.getString(TOUCH_SPOT, null)), wifi::showRing)
         val range = TouchSpot.MAX_SIZE - TouchSpot.MIN_SIZE
         val size = SeekBar(this).apply {
             max = 100
@@ -257,7 +257,10 @@ class MainActivity : Activity() {
             orientation = RadioGroup.HORIZONTAL
             addView(keys, RadioGroup.LayoutParams(WRAP_CONTENT, dp(48)).apply { marginEnd = dp(24) })
             addView(touch, RadioGroup.LayoutParams(WRAP_CONTENT, dp(48)))
-            setOnCheckedChangeListener { _, id -> placing.visibility = visibleIf(id == touch.id) }
+            setOnCheckedChangeListener { _, id ->
+                placing.visibility = visibleIf(id == touch.id)
+                wifi.showRing(if (id == touch.id) spotView.spot else null)
+            }
             placing.visibility = View.GONE
             check(if (prefs.getBoolean(MOVE_BY_TOUCH, false)) touch.id else keys.id)
         }
@@ -274,6 +277,7 @@ class MainActivity : Activity() {
                 show(Panel.PADS)
             }
             .setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener { wifi.showRing(null) }
             .show()
     }
 

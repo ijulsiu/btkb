@@ -20,6 +20,9 @@ type injector interface {
 	Text(text string)
 	// Touch plays one frame of a touch on the main screen. It returns false when Windows refuses.
 	Touch(phase touchPhase, at touchPoint) bool
+	// ShowRing draws a circle on the main screen. Its size is the radius in screen heights.
+	ShowRing(at touchPoint, size float64)
+	HideRing()
 	// LEDs returns the HID keyboard LED byte: bit 1 is Caps Lock.
 	LEDs() byte
 }
@@ -36,6 +39,8 @@ type typist struct {
 	button byte // mouse buttons held
 	repeat byte // key being repeated, 0 for none
 	timer  *time.Timer
+
+	ringShown bool
 }
 
 func newTypist(out injector) *typist {
@@ -64,6 +69,8 @@ func (t *typist) Handle(msg []byte) {
 		t.finger.press(parseTouch(body[1:]))
 	case kind == msgTouch && len(body) == 11:
 		t.finger.lift()
+	case kind == msgRing && len(body) == 7:
+		t.ring(body)
 	}
 }
 
@@ -95,6 +102,7 @@ func (t *typist) Release() {
 	t.set(0, nil)
 	t.setButtons(0)
 	t.finger.lift()
+	t.hideRing()
 }
 
 func (t *typist) set(mods byte, slots []byte) {
