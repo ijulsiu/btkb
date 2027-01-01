@@ -62,13 +62,17 @@ Games with controls on the screen can be played by touch instead. Under **More**
 - **Camera pad**: *Swipe on screen* slides a finger again and again for as long as you hold, for games that turn the camera that way. *Joystick on screen* works like the move pad. **Camera speed** applies to swipes too.
 - **Tab and buttons 1 to 10**: choose a button, then tap its place in the picture. Buttons without a place press their key.
 
-While you place something, the PC shows a ring at that spot on its main screen. Games in exclusive fullscreen may hide the ring; use borderless or windowed mode then.
+While you place something, the PC shows a ring at that spot on its main screen. **Tap on PC** is more exact: the PC's screen dims, and the next tap on it sets the place. The game does not get that tap. Games in exclusive fullscreen may hide both; use borderless or windowed mode then.
+
+Each game can have its own places and camera speed. The button between the pads shows the game in use. Tap it to switch, or to add, rename or delete one.
 
 The row above Keys and Touchpad has shortcuts such as Alt+Tab, Copy and volume. Hide it under **More**.
 
 ## Updates
 
-The app asks GitHub once a day whether there is a newer release, and when you tap **More > Check for updates**. It sends nothing about you or your PCs. Android asks before it installs, and refuses an update that is not signed with the same key. Update the receiver by hand: exit it from the tray, delete the old file and open the new one. If BTKB starts with Windows, it uses the file you opened last.
+The app asks GitHub once a day whether there is a newer release, and when you tap **More > Check for updates**. It sends nothing about you or your PCs. Android asks before it installs, and refuses an update that is not signed with the same key. The receiver does the same: it asks GitHub once a day, and when you choose **Check for updates** in its tray menu. It shows a notification when there is a newer release and installs it only after you agree. It refuses a download that is not signed with the app's key. After its first update the file is called `btkb-receiver.exe`, without the version, so that Windows Firewall asks about it only once more. The tray menu shows the version.
+
+Receivers before 1.5 cannot update themselves: exit the old one from the tray, delete its file and open the new one. If BTKB starts with Windows, it uses the file you opened last.
 
 ## Build
 
@@ -87,4 +91,4 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 Raise `versionCode` and `versionName` in `app/build.gradle.kts` and push to `main`. GitHub Actions tests and builds that version, then publishes it with the app and the receiver. Phones are offered it as an update. A push without a new version releases nothing.
 
-This needs the repository secret `BTKB_KEYSTORE`, which is the signing key in base64. Without that same key, installed apps cannot be updated. Never commit the key. To publish a release by hand, name the app `btkb-<version>.apk`: the app looks for that name.
+This needs the repository secret `BTKB_KEYSTORE`, which is the signing key in base64. Without that same key, installed apps cannot be updated. Never commit the key. To publish a release by hand, name the app `btkb-<version>.apk` and the receiver `btkb-receiver-<version>.exe`, and add the signature that `receiver/sign.sh` makes: both look for those names.

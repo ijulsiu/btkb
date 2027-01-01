@@ -52,3 +52,23 @@ func TestPickingEndsWithThePhone(t *testing.T) {
 	ty.Handle([]byte{msgPick, 0})
 	expect(t, r, "pick", "stop picking")
 }
+
+// Held keys must not survive a Wi-Fi hiccup, but what the PC shows for the phone should.
+func TestHiccupKeepsPickingAndTheRing(t *testing.T) {
+	r := &recorder{}
+	s := startServerWith(t, r, 2*time.Second, 50*time.Millisecond)
+	c, tx, _ := dial(t, s, testCode)
+	tx.write(c, []byte{msgPick, 1})
+	tx.write(c, []byte{msgRing, 1, 0, 0, 0, 0, 0, 0})
+	tx.write(c, report(0, 0x04))
+	time.Sleep(300 * time.Millisecond)
+	got := r.take()
+	if len(got) != 4 || got[0] != "pick" || got[2] != "+1E" || got[3] != "-1E" {
+		t.Errorf("during the hiccup: %q", got)
+	}
+	c.Close()
+	time.Sleep(200 * time.Millisecond)
+	if got := r.take(); len(got) != 2 {
+		t.Errorf("after the phone left: %q", got)
+	}
+}

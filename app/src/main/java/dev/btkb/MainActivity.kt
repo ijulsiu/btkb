@@ -648,9 +648,9 @@ class MainActivity : Activity() {
             maxWidth = dp(200)
             setSingleLine()
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(16), 0, dp(16), 0)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE)
+            setPadding(dp(16), 0, dp(16), 0) // the background brings its own
             setTextColor(Style.textColors(Look.INK, Look.TEXT))
             setOnClickListener { chooseGame() }
         }

@@ -118,14 +118,22 @@ func (t *typist) move(body []byte) {
 	}
 }
 
+// Release ends everything the phone started.
 func (t *typist) Release() {
+	t.LetGo()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.hideRing()
+	t.pick(false)
+}
+
+// LetGo lifts every key, button and finger.
+func (t *typist) LetGo() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.set(0, nil)
 	t.setButtons(0)
 	t.hand.release()
-	t.hideRing()
-	t.pick(false)
 }
 
 func (t *typist) set(mods byte, slots []byte) {

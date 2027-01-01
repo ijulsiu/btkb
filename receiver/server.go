@@ -110,7 +110,7 @@ func (s *server) release(c net.Conn) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.active == c {
-		s.typist.Release()
+		s.typist.LetGo()
 	}
 }
 

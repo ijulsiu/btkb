@@ -30,9 +30,9 @@ class Placement(private val activity: Activity, private val pc: () -> WifiKeyboa
             private set
         val button: Button = Button(activity, null, 0).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(12), 0, dp(12), 0)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE)
+            setPadding(dp(12), 0, dp(12), 0) // the background brings its own
             setTextColor(Style.textColors(Look.INK, Look.TEXT))
             setOnClickListener { if (waiting) stop() else start() }
         }
