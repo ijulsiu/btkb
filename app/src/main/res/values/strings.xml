@@ -9,9 +9,9 @@
     <string name="status_permission">Bluetooth permission is missing. Tap Pair to allow it.</string>
     <string name="status_bluetooth_off">Bluetooth is off. Tap Pair to turn it on.</string>
     <string name="status_starting">Starting Bluetooth keyboard</string>
-    <string name="status_unsupported">This phone cannot act as a Bluetooth keyboard. Use Wi-Fi instead.</string>
+    <string name="status_unsupported">This phone cannot act as a Bluetooth keyboard. Choose Wi-Fi from More.</string>
     <string name="status_blocked">The phone refused keyboard mode. Close other Bluetooth keyboard apps, then reopen this one.</string>
-    <string name="status_ready">Not connected. Pair a new PC, or connect to a paired one.</string>
+    <string name="status_ready">Not connected. Tap Connect, or pair a new PC from More.</string>
     <string name="status_connecting">Connecting to %1$s</string>
     <string name="status_connected">Connected to %1$s</string>
     <string name="pair_title">Pair with your ROG Ally X</string>
@@ -24,7 +24,7 @@
     <string name="use_bluetooth">Use Bluetooth</string>
     <string name="status_wifi_new">Open btkb-receiver on your PC, then tap Pair.</string>
     <string name="status_wifi_ready">Not connected. Tap Connect for %1$s.</string>
-    <string name="status_wifi_unreachable">Cannot reach %1$s. Open btkb-receiver there and use the same Wi-Fi on both.</string>
+    <string name="status_wifi_unreachable">Cannot reach %1$s. Trying again. Is btkb-receiver running there, on the same Wi-Fi?</string>
     <string name="status_wifi_wrong_code">Wrong code. Tap Pair and enter the code shown on the PC.</string>
     <string name="wifi_title">Pair over Wi-Fi</string>
     <string name="wifi_steps">Open btkb-receiver on your PC. It shows a code and an address.</string>
@@ -35,4 +35,48 @@
     <string name="wifi_code">Code, 16 letters and digits</string>
     <string name="wifi_address_missing">Enter the address shown on the PC</string>
     <string name="wifi_code_invalid">The code has 16 letters and digits</string>
+
+    <string name="status_wifi_outdated">The receiver on %1$s has another version. Update btkb-receiver there and the app here.</string>
+    <string name="panel_keys">Keys</string>
+    <string name="panel_touchpad">Touchpad</string>
+    <string name="panel_text">Text</string>
+    <string name="panel_game">Game</string>
+    <string name="more">More</string>
+    <string name="shortcuts">Shortcut row</string>
+    <string name="game_keys">Change game keys</string>
+    <string name="game_keys_slot">%1$d: %2$s</string>
+    <string name="game_keys_pick">Key %1$d</string>
+    <string name="touchpad">Touchpad</string>
+    <string name="touchpad_hint">Tap to click. Tap, then drag to hold.\nTwo fingers: scroll, or tap to right-click.</string>
+    <string name="mouse_left">Left</string>
+    <string name="mouse_middle">Middle</string>
+    <string name="mouse_right">Right</string>
+    <string name="text_hint">Type, swipe, dictate or paste here</string>
+    <string name="text_send">Send</string>
+    <string name="text_send_enter">Send + Enter</string>
+    <string name="text_not_connected">Not connected, nothing was sent</string>
+    <plurals name="text_skipped">
+        <item quantity="one">Bluetooth could not send %1$d character. Use Wi-Fi for accents and emoji.</item>
+        <item quantity="other">Bluetooth could not send %1$d characters. Use Wi-Fi for accents and emoji.</item>
+    </plurals>
+
+    <string name="shortcut_alt_tab">Alt+Tab</string>
+    <string name="shortcut_desktop">Win+D</string>
+    <string name="shortcut_tasks">Task Mgr</string>
+    <string name="shortcut_close">Alt+F4</string>
+    <string name="shortcut_copy">Copy</string>
+    <string name="shortcut_paste">Paste</string>
+    <string name="shortcut_volume_down">Vol -</string>
+    <string name="shortcut_volume_up">Vol +</string>
+    <string name="shortcut_play">Play/Pause</string>
+
+    <string name="update_check">Check for updates (%1$s)</string>
+    <string name="update_none">You have the newest version</string>
+    <string name="update_check_failed">Could not check for updates</string>
+    <string name="update_title">Version %1$s is available</string>
+    <string name="update_message">The app closes for a moment while Android installs it. Your paired PCs are kept.</string>
+    <string name="update_install">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading the update</string>
+    <string name="update_failed">The update failed. Try again later.</string>
 </resources>

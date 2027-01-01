@@ -10,7 +10,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 
-/** Registers the phone as a Bluetooth HID keyboard. All callbacks run on the main thread. */
+/** Registers the phone as a Bluetooth keyboard, mouse and media remote. All callbacks run on the main thread. */
 @SuppressLint("MissingPermission") // MainActivity calls in only after the permissions are granted.
 class HidKeyboard(
     private val context: Context,
@@ -28,6 +28,11 @@ class HidKeyboard(
     private val prefs = context.getSharedPreferences("btkb", Context.MODE_PRIVATE)
     private var hid: BluetoothHidDevice? = null
     private val main = Handler(Looper.getMainLooper())
+    private val wheel = WheelSteps()
+    private val hwheel = WheelSteps()
+
+    /** Reports that type a text, sent one at a time so that the Bluetooth queue cannot overflow. */
+    private val typing = ArrayDeque<ByteArray>()
 
     /** True between [start] and [stop]. */
     private var wanted = false
@@ -47,8 +52,12 @@ class HidKeyboard(
         }
     }
 
+    /** Android drops the registration by itself. */
+    override fun pause() = Unit
+
     override fun stop() {
         wanted = false
+        typing.clear()
         val proxy = hid ?: return // still binding: onServiceConnected closes it
         host?.let { proxy.disconnect(it) }
         proxy.unregisterApp()
@@ -74,15 +83,40 @@ class HidKeyboard(
         host?.let { hid?.disconnect(it) }
     }
 
-    override fun send(report: ByteArray) {
+    override fun sendKeys(report: ByteArray) {
         lastReport = report
-        if (status == Status.CONNECTED) hid?.sendReport(host, HidReport.ID, report)
+        send(HidReport.KEYBOARD_ID, report)
+    }
+
+    override fun sendMouse(report: MouseReport) =
+        send(HidReport.MOUSE_ID, HidReport.mouse(report, wheel.add(report.wheel), hwheel.add(report.hwheel)))
+
+    override fun sendMedia(usage: Int) {
+        send(HidReport.MEDIA_ID, HidReport.media(usage))
+        send(HidReport.MEDIA_ID, HidReport.media(0))
+    }
+
+    override fun sendText(text: String): Int {
+        val strokes = text.map(AsciiKeys::stroke)
+        val idle = typing.isEmpty()
+        for (stroke in strokes.filterNotNull()) typing += KeyState().chord(stroke.modifiers, stroke.usage)
+        if (idle) typeNext()
+        return strokes.count { it == null }
+    }
+
+    private fun typeNext() {
+        sendKeys(typing.removeFirstOrNull() ?: return)
+        main.postDelayed(::typeNext, TYPING_MS)
+    }
+
+    private fun send(id: Int, report: ByteArray) {
+        if (status == Status.CONNECTED) hid?.sendReport(host, id, report)
     }
 
     private fun register() {
         if (registered) return
         val sdp = BluetoothHidDeviceAppSdpSettings(
-            "BTKB", "Phone keyboard", "BTKB", BluetoothHidDevice.SUBCLASS1_KEYBOARD, HidReport.DESCRIPTOR,
+            "BTKB", "Phone keyboard", "BTKB", BluetoothHidDevice.SUBCLASS1_COMBO, HidReport.DESCRIPTOR,
         )
         registered = hid?.registerApp(sdp, null, null, context.mainExecutor, callback) == true
         if (!registered) update(Status.BLOCKED)
@@ -91,7 +125,10 @@ class HidKeyboard(
     private fun update(newStatus: Status, device: BluetoothDevice? = null) {
         status = newStatus
         host = device
-        if (newStatus != Status.CONNECTED) capsLock = false
+        if (newStatus != Status.CONNECTED) {
+            capsLock = false
+            typing.clear()
+        }
         onChange()
     }
 
@@ -139,7 +176,7 @@ class HidKeyboard(
         }
 
         override fun onGetReport(device: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
-            if (type == BluetoothHidDevice.REPORT_TYPE_INPUT) {
+            if (type == BluetoothHidDevice.REPORT_TYPE_INPUT && id.toInt() == HidReport.KEYBOARD_ID) {
                 hid?.replyReport(device, type, id, lastReport)
             } else {
                 hid?.reportError(device, BluetoothHidDevice.ERROR_RSP_UNSUPPORTED_REQ)
@@ -162,5 +199,6 @@ class HidKeyboard(
     private companion object {
         const val LAST_HOST = "last_host"
         const val RETRY_MS = 1000L
+        const val TYPING_MS = 12L
     }
 }

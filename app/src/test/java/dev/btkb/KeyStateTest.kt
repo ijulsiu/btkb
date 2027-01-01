@@ -97,4 +97,22 @@ class KeyStateTest {
         state.down(a, 0)
         assertEquals(emptyList<String>(), state.down(a, 10).text())
     }
+
+    @Test fun chordPressesModifiersFirstAndReleasesThemLast() =
+        assertEquals(listOf("4:", "4:43", "4:", "0:"), state.chord(4, 0x2B).text())
+
+    @Test fun chordKeepsKeysThatAreAlreadyHeld() {
+        state.down(a, 0)
+        assertEquals(listOf("1:4", "1:4,6", "1:4", "0:4"), state.chord(1, 0x06).text())
+    }
+
+    @Test fun shiftIsActiveWhileHeldOrLatched() {
+        assertFalse(state.isShiftActive)
+        state.down(shift, 0)
+        assertTrue(state.isShiftActive)
+        state.up(shift, 50)
+        assertTrue(state.isShiftActive)
+        tap(a, 100)
+        assertFalse(state.isShiftActive)
+    }
 }

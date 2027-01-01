@@ -11,6 +11,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.StateListDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -26,25 +30,41 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.concurrent.thread
 
 @SuppressLint("MissingPermission") // Every Bluetooth call sits behind hasPermissions().
 class MainActivity : Activity() {
     private lateinit var keyboardView: KeyboardView
     private lateinit var statusText: TextView
-    private lateinit var modeButton: Button
-    private lateinit var pairButton: Button
     private lateinit var connectButton: Button
+    private lateinit var moreButton: Button
+    private lateinit var shortcutRow: View
+    private lateinit var touchpadView: TouchpadView
+    private lateinit var textPanel: TextPanel
+    private lateinit var tabs: Map<Panel, Button>
     private lateinit var wifi: WifiKeyboard
 
     /** Null when the phone has no Bluetooth. */
     private var hid: HidKeyboard? = null
     private var useWifi = false
     private val link: KeyboardLink? get() = if (useWifi) wifi else hid
+    private var panel = Panel.KEYS
+    private val updater by lazy { Updater(this) }
+
+    private enum class Panel(val title: Int) {
+        KEYS(R.string.panel_keys),
+        TOUCHPAD(R.string.panel_touchpad),
+        TEXT(R.string.panel_text),
+        GAME(R.string.panel_game),
+    }
+
+    private class Shortcut(val label: Int, val action: () -> Unit)
 
     private val adapter: BluetoothAdapter? by lazy { getSystemService(BluetoothManager::class.java)?.adapter }
     private val prefs by lazy { getSharedPreferences("btkb", MODE_PRIVATE) }
@@ -68,12 +88,25 @@ class MainActivity : Activity() {
         useWifi = prefs.getBoolean(USE_WIFI, false)
         setContentView(buildLayout())
         hideSystemBars()
-        wifi = WifiKeyboard(this) { if (useWifi) render() }
+        wifi = WifiKeyboard(
+            SavedPc(prefs),
+            newClient = { onEvent -> WifiClient { event -> runOnUiThread { onEvent(event) } } },
+            search = { name, done ->
+                thread {
+                    val pc = WifiDiscovery.find(name)
+                    runOnUiThread { done(pc) }
+                }
+            },
+            schedule = { delay, action -> statusText.postDelayed(action, delay) },
+            onChange = { if (useWifi) render() },
+        )
         hid = adapter?.let { HidKeyboard(this, it) { if (!useWifi) render() } }
         registerReceiver(bluetoothReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
         if (savedInstanceState == null && !useWifi && hid != null && !hasPermissions()) {
             requestPermissions(permissions, REQUEST_ON_LAUNCH)
         }
+        show(Panel.entries.find { it.name == prefs.getString(PANEL, null) } ?: Panel.KEYS)
+        if (savedInstanceState == null) updater.checkDaily()
     }
 
     override fun onStart() {
@@ -82,7 +115,8 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
-        keyboardView.releaseAll()
+        releaseAll()
+        link?.pause()
         super.onStop()
     }
 
@@ -94,7 +128,7 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars() else keyboardView.releaseAll()
+        if (hasFocus) hideSystemBars() else releaseAll()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
@@ -120,8 +154,104 @@ class MainActivity : Activity() {
         if (useWifi || hasPermissions()) link?.stop()
     }
 
-    private fun switchMode() {
+    private fun releaseAll() {
         keyboardView.releaseAll()
+        touchpadView.releaseAll()
+    }
+
+    private fun show(next: Panel) {
+        releaseAll()
+        if (panel == Panel.TEXT && next != Panel.TEXT) textPanel.close()
+        panel = next
+        prefs.edit().putString(PANEL, next.name).apply()
+        tabs.forEach { (tab, button) -> button.isSelected = tab == next }
+        val game = next == Panel.GAME
+        keyboardView.show(
+            if (game) GameLayout.rows(gameSlots()) else KeyLayout.rows,
+            sticky = !game && prefs.getBoolean(STICKY, true),
+            slides = game,
+        )
+        keyboardView.visibility = visibleIf(game || next == Panel.KEYS)
+        touchpadView.visibility = visibleIf(next == Panel.TOUCHPAD)
+        textPanel.visibility = visibleIf(next == Panel.TEXT)
+        // Text needs the height, and games must not have Alt+F4 within reach.
+        shortcutRow.visibility =
+            visibleIf(prefs.getBoolean(SHORTCUTS, true) && (next == Panel.KEYS || next == Panel.TOUCHPAD))
+        if (next == Panel.TEXT) textPanel.open()
+    }
+
+    private fun visibleIf(condition: Boolean) = if (condition) View.VISIBLE else View.GONE
+
+    private fun gameSlots() = GameLayout.parse(prefs.getString(GAME_KEYS, null))
+
+    private fun sendText(text: String): Boolean {
+        val link = link
+        if (link?.status != Status.CONNECTED) {
+            Toast.makeText(this, R.string.text_not_connected, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val skipped = link.sendText(text)
+        if (skipped > 0) {
+            Toast.makeText(this, resources.getQuantityString(R.plurals.text_skipped, skipped, skipped), Toast.LENGTH_LONG).show()
+        }
+        return true
+    }
+
+    private fun showMore() {
+        val linked = link?.status == Status.CONNECTING || link?.status == Status.CONNECTED || link?.status == Status.UNREACHABLE
+        PopupMenu(this, moreButton).apply {
+            fun add(title: String, checked: Boolean? = null, action: () -> Unit) {
+                menu.add(title).apply {
+                    isCheckable = checked != null
+                    isChecked = checked == true
+                    setOnMenuItemClickListener {
+                        action()
+                        true
+                    }
+                }
+            }
+            add(getString(if (useWifi) R.string.use_bluetooth else R.string.use_wifi)) { switchMode() }
+            add(getString(R.string.pair)) { pair() }
+            if (linked) add(getString(R.string.disconnect)) { link?.disconnect() }
+            add(getString(R.string.sticky), prefs.getBoolean(STICKY, true)) { toggle(STICKY) }
+            add(getString(R.string.shortcuts), prefs.getBoolean(SHORTCUTS, true)) { toggle(SHORTCUTS) }
+            add(getString(R.string.game_keys)) { chooseGameSlot() }
+            add(getString(R.string.update_check, BuildConfig.VERSION_NAME)) { updater.checkNow() }
+            show()
+        }
+    }
+
+    private fun toggle(setting: String) {
+        prefs.edit().putBoolean(setting, !prefs.getBoolean(setting, true)).apply()
+        show(panel)
+    }
+
+    private fun chooseGameSlot() {
+        val slots = gameSlots()
+        val labels = slots.mapIndexed { i, usage ->
+            getString(R.string.game_keys_slot, i + 1, GameLayout.choices.first { it.usage == usage }.label)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.game_keys)
+            .setItems(labels.toTypedArray()) { _, slot -> chooseGameKey(slots, slot) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun chooseGameKey(slots: List<Int>, slot: Int) {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.game_keys_pick, slot + 1))
+            .setItems(GameLayout.choices.map { it.label }.toTypedArray()) { _, i ->
+                val changed = slots.toMutableList().also { it[slot] = GameLayout.choices[i].usage }
+                prefs.edit().putString(GAME_KEYS, GameLayout.format(changed)).apply()
+                show(Panel.GAME)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun switchMode() {
+        releaseAll()
         stopLink()
         useWifi = !useWifi
         prefs.edit().putBoolean(USE_WIFI, useWifi).apply()
@@ -211,14 +341,16 @@ class MainActivity : Activity() {
         isSingleLine = true
     }
 
-    private fun connectOrDisconnect() {
-        val status = link?.status
+    /** The one button for the next step: pair, or connect. */
+    private fun connect() {
         when {
-            status == Status.CONNECTING || status == Status.CONNECTED -> link?.disconnect()
-            useWifi -> if (wifi.isPaired) wifi.connect() else pairWifi()
+            useWifi -> if (needsPairing()) pairWifi() else wifi.connect()
             ensureBluetooth() -> chooseBluetoothPc()
         }
     }
+
+    private fun needsPairing() =
+        if (useWifi) !wifi.isPaired || wifi.status == Status.WRONG_CODE else !bluetoothReady()
 
     private fun chooseBluetoothPc() {
         val hid = hid ?: return
@@ -237,13 +369,11 @@ class MainActivity : Activity() {
     private fun render() {
         val status = link?.status
         statusText.text = if (useWifi) wifiStatus() else bluetoothStatus()
-        modeButton.setText(if (useWifi) R.string.use_bluetooth else R.string.use_wifi)
-        val linked = status == Status.CONNECTING || status == Status.CONNECTED
-        connectButton.setText(if (linked) R.string.disconnect else R.string.connect)
-        val usable = useWifi || hid != null &&
-            (!bluetoothReady() || status != Status.STARTING && status != Status.UNSUPPORTED && status != Status.BLOCKED)
-        pairButton.isEnabled = usable
-        connectButton.isEnabled = usable
+        connectButton.setText(if (needsPairing()) R.string.pair else R.string.connect)
+        val useless = status == Status.STARTING || status == Status.UNSUPPORTED || status == Status.BLOCKED
+        connectButton.visibility = visibleIf(
+            status != Status.CONNECTING && status != Status.CONNECTED && (useWifi || hid != null && !(bluetoothReady() && useless)),
+        )
         keyboardView.capsLock = link?.capsLock == true
     }
 
@@ -254,6 +384,7 @@ class MainActivity : Activity() {
             Status.CONNECTED -> getString(R.string.status_connected, pc)
             Status.UNREACHABLE -> getString(R.string.status_wifi_unreachable, pc)
             Status.WRONG_CODE -> getString(R.string.status_wifi_wrong_code)
+            Status.OUTDATED -> getString(R.string.status_wifi_outdated, pc)
             else -> if (wifi.isPaired) getString(R.string.status_wifi_ready, pc) else getString(R.string.status_wifi_new)
         }
     }
@@ -273,56 +404,106 @@ class MainActivity : Activity() {
     }
 
     private fun buildLayout(): View {
-        val density = resources.displayMetrics.density
-        val barHeight = (48 * density).toInt()
-        val side = (12 * density).toInt()
-
-        keyboardView = KeyboardView(this) { link?.send(it) }
-        keyboardView.sticky = prefs.getBoolean(STICKY, true)
-
+        val side = dp(12)
+        keyboardView = KeyboardView(this) { link?.sendKeys(it) }
+        touchpadView = TouchpadView(this) { link?.sendMouse(it) }
+        textPanel = TextPanel(this, ::sendText)
         statusText = TextView(this).apply {
             textSize = 14f
             maxLines = 2
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        modeButton = barButton(R.string.use_wifi) { switchMode() }
-        pairButton = barButton(R.string.pair) { pair() }
-        connectButton = barButton(R.string.connect) { connectOrDisconnect() }
-        val stickySwitch = Switch(this).apply {
-            setText(R.string.sticky)
-            switchPadding = side / 2
-            isChecked = keyboardView.sticky
-            setOnCheckedChangeListener { _, on ->
-                keyboardView.sticky = on
-                prefs.edit().putBoolean(STICKY, on).apply()
-            }
-        }
+        connectButton = barButton(R.string.connect) { connect() }
+        moreButton = barButton(R.string.more) { showMore() }
+        tabs = Panel.entries.associateWith { tab -> barButton(tab.title) { show(tab) }.apply { background = tabBackground() } }
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(side, 0, side, 0)
+            setPadding(side, 0, 0, 0)
             addView(statusText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(modeButton, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            addView(pairButton, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            addView(connectButton, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            addView(stickySwitch, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            (listOf(connectButton) + tabs.values + moreButton).forEach {
+                addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            }
+        }
+        shortcutRow = buildShortcuts()
+        val panels = FrameLayout(this).apply {
+            addView(keyboardView)
+            addView(touchpadView)
+            addView(textPanel)
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, barHeight))
-            addView(keyboardView, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
+            addView(shortcutRow, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)))
+            addView(panels, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             setOnApplyWindowInsetsListener { v, insets ->
-                insets.displayCutout.let {
-                    v.setPadding(it?.safeInsetLeft ?: 0, it?.safeInsetTop ?: 0, it?.safeInsetRight ?: 0, it?.safeInsetBottom ?: 0)
-                }
+                val cutout = insets.displayCutout
+                v.setPadding(
+                    cutout?.safeInsetLeft ?: 0, cutout?.safeInsetTop ?: 0, cutout?.safeInsetRight ?: 0,
+                    maxOf(cutout?.safeInsetBottom ?: 0, typingKeyboardHeight(insets)),
+                )
                 insets
             }
         }
+    }
+
+    @Suppress("DEPRECATION") // The replacement needs API 30.
+    private fun typingKeyboardHeight(insets: WindowInsets) =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            insets.getInsets(WindowInsets.Type.ime()).bottom
+        } else {
+            insets.systemWindowInsetBottom
+        }
+
+    private fun buildShortcuts(): View {
+        fun keys(label: Int, modifiers: Int, usage: Int) = Shortcut(label) { keyboardView.chord(modifiers, usage) }
+        fun media(label: Int, usage: Int) = Shortcut(label) { link?.sendMedia(usage) }
+        val shortcuts = listOf(
+            keys(R.string.shortcut_alt_tab, ALT, 0x2B),
+            keys(R.string.shortcut_desktop, WIN, 0x07),
+            keys(R.string.shortcut_tasks, CTRL or SHIFT, 0x29),
+            keys(R.string.shortcut_close, ALT, 0x3D),
+            keys(R.string.shortcut_copy, CTRL, 0x06),
+            keys(R.string.shortcut_paste, CTRL, 0x19),
+            media(R.string.shortcut_volume_down, 0xEA),
+            media(R.string.shortcut_volume_up, 0xE9),
+            media(R.string.shortcut_play, 0xCD),
+        )
+        return LinearLayout(this).apply {
+            for (shortcut in shortcuts) {
+                val button = barButton(shortcut.label) { shortcut.action() }.apply {
+                    setPadding(0, 0, 0, 0)
+                    minWidth = 0
+                    minimumWidth = 0
+                    isSingleLine = true
+                }
+                addView(button, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            }
+        }
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    /** The open panel has a filled tab. */
+    private fun tabBackground() = StateListDrawable().apply {
+        fun shape(color: Int) = InsetDrawable(
+            GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = dp(5).toFloat()
+            },
+            dp(2),
+        )
+        addState(intArrayOf(android.R.attr.state_pressed), shape(getColor(R.color.pressed)))
+        addState(intArrayOf(android.R.attr.state_selected), shape(getColor(R.color.selected)))
+        addState(intArrayOf(android.R.attr.state_focused), shape(getColor(R.color.pressed)))
+        addState(intArrayOf(), shape(Color.TRANSPARENT))
     }
 
     private fun barButton(text: Int, onClick: () -> Unit) =
         Button(this, null, android.R.attr.borderlessButtonStyle).apply {
             setText(text)
             isAllCaps = false
+            minWidth = dp(64)
+            minimumWidth = dp(64)
             setOnClickListener { onClick() }
         }
 
@@ -348,5 +529,14 @@ class MainActivity : Activity() {
         const val VISIBLE_SECONDS = 120
         const val STICKY = "sticky"
         const val USE_WIFI = "use_wifi"
+        const val PANEL = "panel"
+        const val SHORTCUTS = "shortcuts"
+        const val GAME_KEYS = "game_keys"
+
+        // Modifier bits of a HID keyboard report.
+        const val CTRL = 1
+        const val SHIFT = 2
+        const val ALT = 4
+        const val WIN = 8
     }
 }

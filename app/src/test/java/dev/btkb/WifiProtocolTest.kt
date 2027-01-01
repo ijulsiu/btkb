@@ -31,11 +31,11 @@ class WifiProtocolTest {
     @Test fun wireFormatMatchesTheReceiver() {
         val out = ByteArrayOutputStream()
         val tx = cipher()
-        tx.write(out, byteArrayOf(2, 0, 4, 0, 0, 0, 0, 0))
-        tx.write(out, ByteArray(8))
+        tx.write(out, WifiProtocol.keys(byteArrayOf(2, 0, 4, 0, 0, 0, 0, 0)))
+        tx.write(out, WifiProtocol.text("é").single())
         assertEquals(
-            "18c894852ad331e5dca4217ed340a167b2e2fa76c55ed3dcef" +
-                "18f3289a4b1d2f1efbcb30e7fb2dbf791c8a627636808fe760",
+            "19cb96812ed331e5dcb716894d77564912cf593cf38108bc2798" +
+                "13f7eb338fc7208ca36918e0b9fd860eb3849bbc",
             out.toByteArray().joinToString("") { "%02x".format(it) },
         )
     }
@@ -54,4 +54,23 @@ class WifiProtocolTest {
         cipher("s2c").write(out, byteArrayOf(1))
         assertThrows(GeneralSecurityException::class.java) { cipher().read(ByteArrayInputStream(out.toByteArray())) }
     }
+
+    @Test fun mouseMessageIsBigEndian() {
+        val message = WifiProtocol.mouse(MouseReport(1, dx = 5, dy = -300, wheel = -120, hwheel = 40))
+        assertEquals("02010005fed4ff880028", message.joinToString("") { "%02x".format(it) })
+    }
+
+    @Test fun mediaMessageIsBigEndian() =
+        assertEquals(listOf<Byte>(3, 0, 0xE9.toByte()), WifiProtocol.media(0xE9).toList())
+
+    @Test fun longTextIsSplitWithoutBreakingCharacters() {
+        val text = "aé😀".repeat(200)
+        val messages = WifiProtocol.text(text)
+        assertTrue(messages.size > 1)
+        messages.forEach { assertTrue("frame too long: ${it.size}", it.size + 16 <= 255) }
+        assertEquals(text, messages.joinToString("") { String(it, 1, it.size - 1) })
+        messages.forEach { assertFalse("\uFFFD" in String(it, 1, it.size - 1)) }
+    }
+
+    @Test fun emptyTextSendsNothing() = assertTrue(WifiProtocol.text("").isEmpty())
 }

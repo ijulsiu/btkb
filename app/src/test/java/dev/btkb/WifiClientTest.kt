@@ -48,16 +48,16 @@ class WifiClientTest {
     @Test fun sendsReportsInOrder() {
         val peer = connectedPeer()
         next()
-        client.send(byteArrayOf(0, 0, 4, 0, 0, 0, 0, 0))
-        client.send(byteArrayOf(0, 0, 5, 0, 0, 0, 0, 0))
-        val keys = (0 until 100).asSequence().map { peer.rx.read(peer.socket.getInputStream())[2].toInt() }
+        client.send(WifiProtocol.keys(byteArrayOf(0, 0, 4, 0, 0, 0, 0, 0)))
+        client.send(WifiProtocol.keys(byteArrayOf(0, 0, 5, 0, 0, 0, 0, 0)))
+        val keys = (0 until 100).asSequence().map { peer.rx.read(peer.socket.getInputStream())[3].toInt() }
             .filter { it != 0 }.take(2).toList()
         assertEquals(listOf(4, 5), keys)
     }
 
     @Test fun keepsSendingWhenIdleSoTheReceiverKnowsWeAreThere() {
         val peer = connectedPeer()
-        repeat(3) { assertArrayEquals(ByteArray(8), peer.rx.read(peer.socket.getInputStream())) }
+        repeat(3) { assertArrayEquals(WifiProtocol.keys(ByteArray(8)), peer.rx.read(peer.socket.getInputStream())) }
     }
 
     @Test fun wrongCodeIsReportedAsSuch() {
@@ -92,5 +92,22 @@ class WifiClientTest {
         next(); next()
         client.close()
         assertTrue(events.poll(300, TimeUnit.MILLISECONDS) == null)
+    }
+
+    @Test fun idleReportsRepeatTheKeysNotTheLastMouseMove() {
+        val peer = connectedPeer()
+        next()
+        val held = WifiProtocol.keys(byteArrayOf(0, 0, 4, 0, 0, 0, 0, 0))
+        client.send(held)
+        client.send(WifiProtocol.mouse(MouseReport(0, dx = 9)))
+        val messages = (0 until 8).map { peer.rx.read(peer.socket.getInputStream()) }
+        assertEquals(1, messages.count { it[0] == 2.toByte() })
+        assertArrayEquals(held, messages.last())
+    }
+
+    @Test fun olderReceiverIsReportedAsOutdated() {
+        client.connect("127.0.0.1", code, server.localPort)
+        server.accept().getOutputStream().write("BTKB1".toByteArray() + ByteArray(16))
+        assertEquals(WifiClient.Event.Outdated, next())
     }
 }

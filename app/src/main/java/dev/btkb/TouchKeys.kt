@@ -13,6 +13,7 @@ class TouchKeys(val state: KeyState, private val send: (ByteArray) -> Unit) {
     fun isPressed(key: Key) = fingers.values.any { it.key == key }
 
     fun down(finger: Int, key: Key, timeMs: Long) {
+        if (key.usage == 0) return
         val usage = if (fn) key.fnUsage ?: key.usage else key.usage
         fingers[finger] = Held(key, usage)
         if (usage == KeyLayout.FN) fn = !fn else state.down(usage, timeMs).forEach(send)
@@ -23,6 +24,16 @@ class TouchKeys(val state: KeyState, private val send: (ByteArray) -> Unit) {
         if (usage == KeyLayout.FN || fingers.values.any { it.usage == usage }) return
         state.up(usage, timeMs).forEach(send)
     }
+
+    /** Moves a held finger onto [key], so a thumb can roll from W to D without lifting. */
+    fun slide(finger: Int, key: Key, timeMs: Long) {
+        val held = fingers[finger] ?: return
+        if (key.usage == 0 || held.key == key) return
+        up(finger, timeMs)
+        down(finger, key, timeMs)
+    }
+
+    fun chord(modifiers: Int, usage: Int) = state.chord(modifiers, usage).forEach(send)
 
     fun releaseAll() {
         val reports = state.releaseAll()

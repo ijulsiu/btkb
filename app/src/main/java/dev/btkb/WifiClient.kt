@@ -16,11 +16,12 @@ class WifiClient(
     private val heartbeatMs: Long = 300,
     private val timeoutMs: Int = 6000,
     private val onEvent: (Event) -> Unit,
-) {
+) : WifiKeyboard.Client {
     sealed interface Event {
         data object Connected : Event
         data class Leds(val capsLock: Boolean) : Event
         data object WrongCode : Event
+        data object Outdated : Event
         data object Lost : Event
     }
 
@@ -29,17 +30,21 @@ class WifiClient(
 
     // Touched only on the writer thread.
     private var tx: FrameCipher? = null
-    private var last = ByteArray(8)
+    private var lastKeys = WifiProtocol.keys(ByteArray(8))
 
     @Volatile private var closed = false
 
-    fun connect(address: String, code: String, port: Int = WifiProtocol.PORT) {
+    override fun connect(address: String, code: String) = connect(address, code, WifiProtocol.PORT)
+
+    fun connect(address: String, code: String, port: Int) {
         thread(name = "btkb-wifi", isDaemon = true) {
             val end = try {
                 run(address, code, port)
                 Event.Lost
             } catch (e: GeneralSecurityException) {
                 Event.WrongCode
+            } catch (e: OutdatedException) {
+                Event.Outdated
             } catch (e: IOException) {
                 Event.Lost
             }
@@ -48,11 +53,11 @@ class WifiClient(
         }
     }
 
-    @Synchronized fun send(report: ByteArray) {
-        if (!closed) writer.execute { write(report) }
+    @Synchronized override fun send(message: ByteArray) {
+        if (!closed) writer.execute { write(message) }
     }
 
-    @Synchronized fun close() {
+    @Synchronized override fun close() {
         if (closed) return
         closed = true
         // Let queued reports out first, so a final key release is not lost.
@@ -84,14 +89,14 @@ class WifiClient(
     @Synchronized private fun startWriter(cipher: FrameCipher) {
         if (closed) return
         writer.execute { tx = cipher }
-        writer.scheduleWithFixedDelay({ write(last) }, 0, heartbeatMs, TimeUnit.MILLISECONDS)
+        writer.scheduleWithFixedDelay({ write(lastKeys) }, 0, heartbeatMs, TimeUnit.MILLISECONDS)
     }
 
-    private fun write(report: ByteArray) {
+    private fun write(message: ByteArray) {
         val cipher = tx ?: return
-        last = report
+        if (WifiProtocol.isKeys(message)) lastKeys = message
         try {
-            cipher.write(socket.getOutputStream(), report)
+            cipher.write(socket.getOutputStream(), message)
         } catch (e: IOException) {
             socket.close() // the reader thread notices and reports it
         }

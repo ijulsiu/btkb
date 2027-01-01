@@ -1,93 +1,149 @@
 package dev.btkb
 
-import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import kotlin.concurrent.thread
+/** Controls a PC running btkb-receiver. Reconnects by itself while the app is on screen. */
+class WifiKeyboard(
+    private val store: Store,
+    private val newClient: (onEvent: (WifiClient.Event) -> Unit) -> Client,
+    private val search: (name: String, done: (WifiDiscovery.Pc?) -> Unit) -> Unit,
+    private val schedule: (Long, () -> Unit) -> Unit,
+    private val onChange: () -> Unit,
+) : KeyboardLink {
+    /** One connection. Its events must arrive on the main thread. */
+    interface Client {
+        fun connect(address: String, code: String)
+        fun send(message: ByteArray)
+        fun close()
+    }
 
-/** Sends key reports to btkb-receiver on a PC in the same network. */
-class WifiKeyboard(context: Context, private val onChange: () -> Unit) : KeyboardLink {
+    interface Store {
+        var address: String?
+        var code: String?
+        var name: String?
+    }
+
     override var status = Status.READY
         private set
     override var capsLock = false
         private set
-    override val hostName get() = prefs.getString(NAME, null) ?: address
+    override val hostName get() = store.name ?: store.address
+    val isPaired get() = store.address != null && store.code != null
 
-    private val prefs = context.getSharedPreferences("btkb", Context.MODE_PRIVATE)
-    private val main = Handler(Looper.getMainLooper())
-    private val address get() = prefs.getString(ADDRESS, null)
-    private val code get() = prefs.getString(CODE, null)
-    private var client: WifiClient? = null
+    private var client: Client? = null
+    private var onScreen = false
+    private var disconnectedByUser = false
+    private var failures = 0
 
-    val isPaired get() = address != null && code != null
+    /** Follow a new address only once per attempt: a PC with two would send us in circles. */
+    private var followed = false
+
+    /** Changes with every attempt, so that late answers to an older one are ignored. */
+    private var attempt = 0
 
     fun pair(address: String, code: String, name: String?) {
-        prefs.edit().putString(ADDRESS, address).putString(CODE, code).putString(NAME, name).apply()
+        store.address = address
+        store.code = code
+        store.name = name
         connect()
     }
 
     override fun start() {
-        if (isPaired && status != Status.CONNECTED && status != Status.CONNECTING) connect()
+        onScreen = true
+        if (!disconnectedByUser && status != Status.CONNECTED && status != Status.CONNECTING) connect()
     }
 
-    fun connect() = connect(searchOnFailure = true)
+    override fun pause() {
+        onScreen = false
+    }
 
-    override fun stop() = disconnect()
+    fun connect() {
+        disconnectedByUser = false
+        failures = 0
+        if (isPaired) open(Status.CONNECTING)
+    }
 
-    override fun disconnect() {
+    override fun stop() {
+        attempt++
         client?.close()
         client = null
         update(Status.READY)
     }
 
-    override fun send(report: ByteArray) {
-        if (status == Status.CONNECTED) client?.send(report)
+    override fun disconnect() {
+        disconnectedByUser = true
+        stop()
     }
 
-    private fun connect(searchOnFailure: Boolean) {
-        val address = address ?: return
-        val code = code ?: return
+    override fun sendKeys(report: ByteArray) = send(WifiProtocol.keys(report))
+    override fun sendMouse(report: MouseReport) = send(WifiProtocol.mouse(report))
+    override fun sendMedia(usage: Int) = send(WifiProtocol.media(usage))
+    override fun sendText(text: String): Int {
+        WifiProtocol.text(text).forEach(::send)
+        return 0
+    }
+
+    private fun send(message: ByteArray) {
+        if (status == Status.CONNECTED) client?.send(message)
+    }
+
+    private fun open(shown: Status) {
+        val address = store.address ?: return
+        val code = store.code ?: return
         client?.close()
-        lateinit var mine: WifiClient
-        mine = WifiClient { event -> main.post { if (client === mine) handle(event, searchOnFailure) } }
-        client = mine
-        update(Status.CONNECTING)
-        mine.connect(address, code)
+        val mine = ++attempt
+        client = newClient { event -> if (mine == attempt) handle(event) }
+        update(shown)
+        client?.connect(address, code)
     }
 
-    private fun handle(event: WifiClient.Event, searchOnFailure: Boolean) {
+    private fun handle(event: WifiClient.Event) {
         when (event) {
-            WifiClient.Event.Connected -> update(Status.CONNECTED)
+            WifiClient.Event.Connected -> {
+                failures = 0
+                followed = false
+                update(Status.CONNECTED)
+            }
             is WifiClient.Event.Leds -> {
                 capsLock = event.capsLock
                 onChange()
             }
             WifiClient.Event.WrongCode -> update(Status.WRONG_CODE)
-            WifiClient.Event.Lost ->
-                if (status == Status.CONNECTING && searchOnFailure) findAgain() else update(Status.UNREACHABLE)
+            WifiClient.Event.Outdated -> update(Status.OUTDATED)
+            WifiClient.Event.Lost -> {
+                if (status == Status.CONNECTED) update(Status.UNREACHABLE)
+                findAgain()
+            }
         }
     }
 
-    /** Routers hand out new addresses, so look for the same PC by name before giving up. */
+    /** Routers hand out new addresses, so look for the same PC by name as well. */
     private fun findAgain() {
-        val failed = client
-        val name = prefs.getString(NAME, null)
-        if (name == null) {
-            update(Status.UNREACHABLE)
+        val name = store.name
+        if (name == null || followed) {
+            retryLater()
             return
         }
-        thread {
-            val pc = WifiDiscovery.find(name)
-            main.post {
-                if (client !== failed) return@post
-                if (pc == null || pc.address == address) {
-                    update(Status.UNREACHABLE)
-                } else {
-                    prefs.edit().putString(ADDRESS, pc.address).apply()
-                    connect(searchOnFailure = false)
-                }
+        val mine = attempt
+        search(name) { pc ->
+            if (mine != attempt) return@search
+            if (pc == null || pc.address == store.address) {
+                retryLater()
+            } else {
+                store.address = pc.address
+                followed = true
+                open(status)
             }
         }
+    }
+
+    private fun retryLater() {
+        update(Status.UNREACHABLE)
+        followed = false
+        if (!onScreen) return
+        val mine = attempt
+        schedule(RETRY_MS[failures.coerceAtMost(RETRY_MS.lastIndex)]) {
+            if (mine == attempt && onScreen) open(Status.UNREACHABLE)
+        }
+        failures++
     }
 
     private fun update(newStatus: Status) {
@@ -97,8 +153,6 @@ class WifiKeyboard(context: Context, private val onChange: () -> Unit) : Keyboar
     }
 
     private companion object {
-        const val ADDRESS = "wifi_address"
-        const val CODE = "wifi_code"
-        const val NAME = "wifi_name"
+        val RETRY_MS = longArrayOf(500, 1000, 2000, 4000)
     }
 }

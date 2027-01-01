@@ -18,12 +18,23 @@ import android.view.View
 class KeyboardView(context: Context, send: (ByteArray) -> Unit) : View(context) {
     private val touch = TouchKeys(KeyState(), send)
 
-    var sticky: Boolean
-        get() = touch.state.sticky
-        set(value) {
-            touch.state.sticky = value
-            invalidate()
-        }
+    private var rows = KeyLayout.rows
+    private var slides = false
+
+    /** Games want keys that never latch and a thumb that can roll between them. */
+    fun show(rows: List<List<Key>>, sticky: Boolean, slides: Boolean) {
+        releaseAll()
+        this.rows = rows
+        this.slides = slides
+        touch.state.sticky = sticky
+        invalidate()
+    }
+
+    /** Taps a shortcut such as Alt+Tab. */
+    fun chord(modifiers: Int, usage: Int) {
+        touch.chord(modifiers, usage)
+        invalidate()
+    }
 
     var capsLock = false
         set(value) {
@@ -56,13 +67,13 @@ class KeyboardView(context: Context, send: (ByteArray) -> Unit) : View(context) 
 
     override fun onDraw(canvas: Canvas) {
         val unit = width / KeyLayout.UNITS
-        val rowHeight = height / KeyLayout.rows.size.toFloat()
-        KeyLayout.rows.forEachIndexed { rowIndex, row ->
+        val rowHeight = height / rows.size.toFloat()
+        rows.forEachIndexed { rowIndex, row ->
             var left = 0f
             for (key in row) {
                 val right = left + key.width * unit
                 box.set(left + gap, rowIndex * rowHeight + gap, right - gap, (rowIndex + 1) * rowHeight - gap)
-                drawKey(canvas, key, rowHeight)
+                if (key.usage != 0) drawKey(canvas, key, rowHeight)
                 left = right
             }
         }
@@ -80,7 +91,17 @@ class KeyboardView(context: Context, send: (ByteArray) -> Unit) : View(context) 
         }
         canvas.drawRoundRect(box, radius, radius, fill)
 
-        val label = if (touch.fn) key.fnLabel ?: key.label else key.label
+        val shifted = key.shiftLabel
+        val label = when {
+            touch.fn && key.fnLabel != null -> key.fnLabel
+            shifted != null && touch.state.isShiftActive -> shifted
+            else -> key.label
+        }
+        if (shifted != null && label != shifted) {
+            text.color = TEXT_DIM
+            text.textSize = minOf(rowHeight * 0.24f, sp(13f))
+            canvas.drawText(shifted, box.right - 4 * gap - text.measureText(shifted) / 2, box.top + 2 * gap - text.ascent(), text)
+        }
         text.color = if (on) TEXT_ON_ACCENT else TEXT
         text.textSize = if (label.length == 1) minOf(rowHeight * 0.38f, sp(20f)) else minOf(rowHeight * 0.28f, sp(14f))
         val widest = box.width() - 2 * gap
@@ -95,17 +116,23 @@ class KeyboardView(context: Context, send: (ByteArray) -> Unit) : View(context) 
         val finger = event.getPointerId(index)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                val key = KeyLayout.keyAt(event.getX(index), event.getY(index), width.toFloat(), height.toFloat())
-                touch.down(finger, key, event.eventTime)
+                touch.down(finger, keyAt(event, index), event.eventTime)
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> touch.up(finger, event.eventTime)
             MotionEvent.ACTION_CANCEL -> touch.releaseAll()
+            MotionEvent.ACTION_MOVE -> {
+                if (!slides) return true
+                for (i in 0 until event.pointerCount) touch.slide(event.getPointerId(i), keyAt(event, i), event.eventTime)
+            }
             else -> return true
         }
         invalidate()
         return true
     }
+
+    private fun keyAt(event: MotionEvent, index: Int) =
+        KeyLayout.keyAt(rows, event.getX(index), event.getY(index), width.toFloat(), height.toFloat())
 
     private fun dp(value: Float) = value * resources.displayMetrics.density
     private fun sp(value: Float) =
@@ -118,6 +145,7 @@ class KeyboardView(context: Context, send: (ByteArray) -> Unit) : View(context) 
         val KEY_SPECIAL = Color.parseColor("#212328")
         val KEY_PRESSED = Color.parseColor("#5A5F69")
         val TEXT = Color.parseColor("#F2EFEA")
+        val TEXT_DIM = Color.parseColor("#A9ADB5")
         val ACCENT = Color.parseColor("#FFB454") // same as @color/accent
         val TEXT_ON_ACCENT = Color.parseColor("#17181B")
     }

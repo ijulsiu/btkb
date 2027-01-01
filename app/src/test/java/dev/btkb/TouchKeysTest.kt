@@ -89,4 +89,23 @@ class TouchKeysTest {
         tap("A")
         assertEquals(listOf("0:4", "0:"), sent)
     }
+
+    @Test fun slidingOntoAnotherKeySwitchesToIt() {
+        touch.down(0, key("W"), 0)
+        touch.slide(0, key("W"), 5)
+        touch.slide(0, key("D"), 10)
+        touch.up(0, 20)
+        assertEquals(listOf("0:26", "0:", "0:7", "0:"), sent)
+    }
+
+    @Test fun slidingAFingerThatIsNotDownDoesNothing() {
+        touch.slide(0, key("W"), 5)
+        assertEquals(emptyList<String>(), sent)
+    }
+
+    @Test fun gapsBetweenKeyGroupsSendNothing() {
+        touch.down(0, Key("", 0), 0)
+        touch.up(0, 10)
+        assertEquals(emptyList<String>(), sent)
+    }
 }

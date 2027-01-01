@@ -1,5 +1,6 @@
 package dev.btkb
 
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.EOFException
 import java.io.IOException
@@ -13,13 +14,22 @@ import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
+/** The receiver speaks another protocol version than this app. */
+class OutdatedException : IOException()
+
 /** Mirrors receiver/proto.go, which documents the wire format. */
 object WifiProtocol {
     const val PORT = 47800
     private const val NONCE_SIZE = 16
     private const val CODE_LENGTH = 16
     private const val CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-    private val MAGIC = "BTKB1".toByteArray()
+    private const val MAX_TEXT_BYTES = 200
+    private const val KEYS: Byte = 1
+    private const val MOUSE: Byte = 2
+    private const val MEDIA: Byte = 3
+    private const val TEXT: Byte = 4
+    private val MAGIC = "BTKB2".toByteArray()
+    private const val NAME_LENGTH = 4 // "BTKB", followed by the version
 
     private fun normalize(code: String) = code.uppercase()
         .replace('O', '0').replace('I', '1').replace('L', '1')
@@ -30,13 +40,44 @@ object WifiProtocol {
     fun codeKey(code: String): ByteArray =
         MessageDigest.getInstance("SHA-256").digest(("btkb-v1" + normalize(code)).toByteArray())
 
+    fun keys(report: ByteArray): ByteArray = byteArrayOf(KEYS) + report
+
+    fun isKeys(message: ByteArray) = message[0] == KEYS
+
+    fun mouse(report: MouseReport): ByteArray = ByteBuffer.allocate(10).put(MOUSE).put(report.buttons.toByte())
+        .putShort(report.dx.toShort()).putShort(report.dy.toShort())
+        .putShort(report.wheel.toShort()).putShort(report.hwheel.toShort()).array()
+
+    fun media(usage: Int): ByteArray = ByteBuffer.allocate(3).put(MEDIA).putShort(usage.toShort()).array()
+
+    /** Splits [text] into messages that fit a frame, never inside a character. */
+    fun text(text: String): List<ByteArray> {
+        val messages = mutableListOf<ByteArray>()
+        val chunk = ByteArrayOutputStream()
+        fun flush() {
+            if (chunk.size() > 0) messages += byteArrayOf(TEXT) + chunk.toByteArray()
+            chunk.reset()
+        }
+        var i = 0
+        while (i < text.length) {
+            val codePoint = text.codePointAt(i)
+            val bytes = String(Character.toChars(codePoint)).toByteArray()
+            if (chunk.size() + bytes.size > MAX_TEXT_BYTES) flush()
+            chunk.write(bytes, 0, bytes.size)
+            i += Character.charCount(codePoint)
+        }
+        flush()
+        return messages
+    }
+
     /** Sends our random value and returns ours to theirs. */
     fun exchangeHello(input: InputStream, output: OutputStream): Pair<ByteArray, ByteArray> {
         val ours = ByteArray(NONCE_SIZE).also { SecureRandom().nextBytes(it) }
         output.write(MAGIC + ours)
         val hello = ByteArray(MAGIC.size + NONCE_SIZE)
         DataInputStream(input).readFully(hello)
-        if (!hello.copyOf(MAGIC.size).contentEquals(MAGIC)) throw IOException("not a BTKB receiver")
+        if (!hello.copyOf(NAME_LENGTH).contentEquals(MAGIC.copyOf(NAME_LENGTH))) throw IOException("not a BTKB receiver")
+        if (!hello.copyOf(MAGIC.size).contentEquals(MAGIC)) throw OutdatedException()
         return ours to hello.copyOfRange(MAGIC.size, hello.size)
     }
 }

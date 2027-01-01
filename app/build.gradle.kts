@@ -10,8 +10,23 @@ android {
         applicationId = "dev.btkb"
         minSdk = 28 // BluetoothHidDevice arrived in Android 9
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+    }
+    buildFeatures.buildConfig = true
+
+    // Updates install only when signed with the same key, which is never in this repository.
+    val keystore = System.getenv("BTKB_KEYSTORE")
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+    buildTypes.named("release") {
+        signingConfig = signingConfigs.findByName("release")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -47,14 +47,45 @@ class KeyLayoutTest {
 
     @Test fun touchesLandOnTheKeyUnderTheFinger() {
         // 1500 x 600: one unit is 100 px wide, one row is 100 px tall.
-        assertEquals("Esc", KeyLayout.keyAt(0f, 0f, 1500f, 600f).label)
-        assertEquals("Q", KeyLayout.keyAt(155f, 250f, 1500f, 600f).label)
-        assertEquals("Space", KeyLayout.keyAt(600f, 550f, 1500f, 600f).label)
-        assertEquals("→", KeyLayout.keyAt(1499f, 599f, 1500f, 600f).label)
+        assertEquals("Esc", KeyLayout.keyAt(KeyLayout.rows, 0f, 0f, 1500f, 600f).label)
+        assertEquals("Q", KeyLayout.keyAt(KeyLayout.rows, 155f, 250f, 1500f, 600f).label)
+        assertEquals("Space", KeyLayout.keyAt(KeyLayout.rows, 600f, 550f, 1500f, 600f).label)
+        assertEquals("→", KeyLayout.keyAt(KeyLayout.rows, 1499f, 599f, 1500f, 600f).label)
     }
 
     @Test fun touchesOutsideTheEdgesClampToTheNearestKey() {
-        assertEquals("Esc", KeyLayout.keyAt(-5f, -5f, 1500f, 600f).label)
-        assertEquals("→", KeyLayout.keyAt(1500f, 600f, 1500f, 600f).label)
+        assertEquals("Esc", KeyLayout.keyAt(KeyLayout.rows, -5f, -5f, 1500f, 600f).label)
+        assertEquals("→", KeyLayout.keyAt(KeyLayout.rows, 1500f, 600f, 1500f, 600f).label)
+    }
+
+    @Test fun symbolsAreShownForEveryKeyShiftChanges() {
+        val symbols = keys.filter { it.shiftLabel != null }.associate { it.label to it.shiftLabel }
+        assertEquals(
+            mapOf(
+                "`" to "~", "1" to "!", "2" to "@", "3" to "#", "4" to "$", "5" to "%", "6" to "^", "7" to "&",
+                "8" to "*", "9" to "(", "0" to ")", "-" to "_", "=" to "+", "[" to "{", "]" to "}", "\\" to "|",
+                ";" to ":", "'" to "\"", "," to "<", "." to ">", "/" to "?",
+            ),
+            symbols,
+        )
+    }
+
+    @Test fun gameLayoutFillsEveryRowAndKeepsTheMovementKeys() {
+        val rows = GameLayout.rows(GameLayout.DEFAULT_SLOTS)
+        rows.forEach { row -> assertEquals(KeyLayout.UNITS, row.sumOf { it.width.toDouble() }.toFloat(), 0.001f) }
+        val labels = rows.flatten().map { it.label }
+        listOf("W", "A", "S", "D", "Space", "Shift", "Ctrl", "Esc").forEach { assertTrue("$it missing", it in labels) }
+    }
+
+    @Test fun gameSlotsShowTheChosenKeys() {
+        val slots = GameLayout.DEFAULT_SLOTS.toMutableList().also { it[0] = 0x10 }
+        val labels = GameLayout.rows(slots).flatten().map { it.label }
+        assertTrue("M" in labels)
+    }
+
+    @Test fun savedGameSlotsSurviveDamage() {
+        val slots = GameLayout.DEFAULT_SLOTS.toMutableList().also { it[2] = 0x3A }
+        assertEquals(slots, GameLayout.parse(GameLayout.format(slots)))
+        listOf(null, "", "1,2", "x", "9999,1,2,3,4,5,6,7").forEach { assertEquals(GameLayout.DEFAULT_SLOTS, GameLayout.parse(it)) }
     }
 }

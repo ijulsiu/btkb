@@ -1,14 +1,29 @@
 # BTKB
 
-Turns an Android phone into a keyboard for a ROG Ally X, or any other Windows PC. It connects over Bluetooth or Wi-Fi. The **Use Wi-Fi** / **Use Bluetooth** button switches between them.
+Turns an Android phone into a keyboard and touchpad for a ROG Ally X, or any other Windows PC. It connects over Wi-Fi or Bluetooth. Switch between them under **More**.
 
-| | Bluetooth | Wi-Fi |
+| | Wi-Fi | Bluetooth |
 |---|---|---|
-| Needed on the PC | Nothing | `btkb-receiver.exe`, open while you type |
-| Lock screen and admin prompts | Yes | No |
-| Phone support | Only if the maker left Bluetooth keyboard (HID device) mode on | Any phone with Android 9 or newer |
+| Needed on the PC | `btkb-receiver.exe`, running in the tray | Nothing |
+| Lock screen and admin prompts | No | Yes |
+| Accents and emoji in the Text tab | Yes | No, plain English characters only |
+| Phone support | Any phone with Android 9 or newer | Only if the maker left Bluetooth keyboard (HID device) mode on |
+
+Download `btkb.apk` and `btkb-receiver.zip` from the [newest release](https://github.com/ijulsiu/btkb/releases/latest). Use the same version of both.
 
 Use a US keyboard layout in Windows. The app sends key positions, so other layouts type different symbols than the labels show.
+
+## Pair over Wi-Fi
+
+1. Put the phone and the Ally on the same network.
+2. On the Ally, extract `btkb-receiver.exe` to a folder where it can stay, and open it. If Windows Firewall asks, allow it for the network type you use. It shows a code and an address, and asks whether to start with Windows.
+3. In BTKB, tap **Pair** and enter the code. The address fills in by itself when the phone finds the PC.
+
+The receiver then stays in the tray, next to the clock. Click its icon to see the code again, make a new code, turn starting with Windows on or off, or exit. If you move the file later, turn **Start with Windows** off and on again.
+
+The phone remembers the code and reconnects by itself while the app is on screen. Anyone who has the code can type on the PC while the receiver runs, so keep it private. **New code** locks out every phone that used the old one.
+
+Everything sent is encrypted with AES-256-GCM. Windows does not let the receiver control programs that run as administrator, unless the receiver runs as administrator too. Some game anti-cheat systems ignore or object to software key presses. Use Bluetooth for those games.
 
 ## Pair over Bluetooth
 
@@ -17,24 +32,33 @@ Use a US keyboard layout in Windows. The app sends key positions, so other layou
 3. On the Ally: Settings > Bluetooth & devices > Add device > Bluetooth, then pick the phone.
 4. Accept the code on both screens. Keep BTKB open while pairing.
 
+If the phone was paired with version 1.0, remove it on the Ally and pair again. Windows only learns about the touchpad and media keys while pairing.
+
 After that, BTKB reconnects to the last PC when you open it. The app must stay on screen: Android turns keyboard mode off in the background.
 
-## Pair over Wi-Fi
+## Tabs
 
-1. Put the phone and the Ally on the same network.
-2. Open `btkb-receiver.exe` on the Ally. If Windows Firewall asks, allow it for the network type you use. The window shows a code and an address.
-3. In BTKB, tap **Use Wi-Fi**, then **Pair**. Enter the code. The address fills in by itself when the phone finds the PC.
-
-The phone remembers the code. Anyone who has it can type on the PC while the receiver is open. To get a new code, close the receiver, delete `%AppData%\btkb\code.txt` and open it again.
-
-Key presses are encrypted with AES-256-GCM. Windows does not let the receiver type into programs that run as administrator, unless you run the receiver as administrator too. Some game anti-cheat systems ignore or object to software key presses; use Bluetooth for those games.
-
-## Keys
+**Keys** is a full keyboard.
 
 - Hold keys with several fingers, like a real keyboard. Up to 6 keys plus modifiers.
-- **Sticky keys** on: a quick tap on Ctrl, Shift, Alt or AltGr applies to the next key. Tap again to cancel. Turn it off for games.
-- **Win** opens Start on a tap. Hold it for shortcuts such as Win+D.
+- **Sticky keys** on: a quick tap on Ctrl, Shift, Alt or AltGr applies to the next key. Tap again to cancel.
+- **Win** opens Start on a tap. Hold it for shortcuts such as Win+E.
 - **Fn** switches the arrows to Home, End, PgUp and PgDn, Del to Ins, and PrtSc to Menu. Tap again to switch back.
+
+**Touchpad** moves the pointer.
+
+- Tap to click. Tap and then drag to hold the left button. Tap with two fingers to right-click, with three to middle-click.
+- Drag with two fingers to scroll.
+
+**Text** uses the phone's own keyboard, with swipe typing, autocorrect, dictation and paste. Nothing reaches the PC until you tap **Send**.
+
+**Game** has big W, A, S, D, Space, Shift and Ctrl keys and eight keys you choose under **More > Change game keys**. Keys never stick, and a thumb can slide from one key to the next.
+
+The row above Keys and Touchpad has shortcuts such as Alt+Tab, Copy and volume. Hide it under **More**.
+
+## Updates
+
+The app asks GitHub once a day whether there is a newer release, and when you tap **More > Check for updates**. It sends nothing about you or your PCs. Android asks before it installs, and refuses an update that is not signed with the same key. Update the receiver by hand: exit it from the tray, then replace the file.
 
 ## Build
 
@@ -44,7 +68,11 @@ The app needs JDK 17 or newer and the Android SDK (platform 36). The receiver ne
 ./gradlew testDebugUnitTest assembleDebug
 cd receiver
 go test ./...
-GOOS=windows GOARCH=amd64 go build -o ../dist/btkb-receiver.exe .
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../dist/btkb-receiver.exe .
 ```
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Release
+
+Raise `versionCode` and `versionName` in `app/build.gradle.kts`, then push a tag such as `v1.2`. GitHub Actions builds and publishes the release. It needs the repository secret `BTKB_KEYSTORE`, which is the signing key in base64. Without that same key, installed apps cannot be updated. Never commit the key.

@@ -25,6 +25,8 @@ class KeyState {
     private var latchCandidate = 0
     private var latchCandidateAt = 0L
 
+    val isShiftActive get() = (held or latched or applied) and SHIFTS != 0
+
     fun isLatched(usage: Int) = isModifier(usage) && latched and bit(usage) != 0
 
     fun down(usage: Int, timeMs: Long): List<ByteArray> {
@@ -71,6 +73,18 @@ class KeyState {
         return reports
     }
 
+    /** Taps [usage] with [modifiers], for shortcut buttons. Keys already held stay held. */
+    fun chord(modifiers: Int, usage: Int): List<ByteArray> {
+        latched = 0
+        val during = held or applied or modifiers
+        return listOf(
+            HidReport.build(during, keys),
+            HidReport.build(during, keys + usage),
+            HidReport.build(during, keys),
+            report(),
+        )
+    }
+
     fun releaseAll(): List<ByteArray> {
         keys.clear()
         held = 0
@@ -87,6 +101,7 @@ class KeyState {
 
     private companion object {
         const val TAP_MS = 300L
+        const val SHIFTS = 0x22
         const val LATCHABLE = 0x77 // everything except left and right Win
     }
 }
