@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -79,13 +80,25 @@ func (a *app) replaceCode() error {
 	return nil
 }
 
-func (a *app) instructions() string {
-	return fmt.Sprintf("Code:  %s\nAddress:  %s\n\n"+
-		"In BTKB on your phone, choose Wi-Fi and tap Pair.\n"+
-		"Keep the code private: anyone on your network who has it can type on this PC.",
-		a.code, strings.Join(addresses(), " or "))
+// qrText is what the phone scans to pair. It is empty while there is no address.
+func (a *app) qrText(addresses []string) string {
+	if len(addresses) == 0 {
+		return ""
+	}
+	return "BTKB:" + normalizeCode(a.code) + ":" + addresses[0] + ":" + a.name
 }
 
+func (a *app) instructions(addresses []string) string {
+	how := "Connect this PC to Wi-Fi, then open this window again."
+	if len(addresses) > 0 {
+		how = "In BTKB on your phone, choose Wi-Fi, tap Pair and scan the QR code.\n\n" +
+			"Or type this in:\nAddress:  " + strings.Join(addresses, " or ")
+	}
+	return how + "\nCode:  " + a.code + "\n\n" +
+		"Keep the code private: anyone on your network who has it can type on this PC."
+}
+
+// addresses lists this PC's addresses at home, the one in use first.
 func addresses() []string {
 	var found []string
 	addrs, _ := net.InterfaceAddrs()
@@ -94,8 +107,20 @@ func addresses() []string {
 			found = append(found, ip.IP.String())
 		}
 	}
-	if len(found) == 0 {
-		return []string{"none, connect this PC to Wi-Fi first"}
+	// This sends nothing. It only asks the system which way out it would take.
+	conn, err := net.Dial("udp4", "192.0.2.1:9")
+	if err != nil {
+		return found
 	}
-	return found
+	defer conn.Close()
+	return mainFirst(found, conn.LocalAddr().(*net.UDPAddr).IP.String())
+}
+
+// mainFirst moves main to the front. Virtual network cards often come first otherwise.
+func mainFirst(found []string, main string) []string {
+	i := slices.Index(found, main)
+	if i < 0 {
+		return found
+	}
+	return append([]string{main}, slices.Delete(slices.Clone(found), i, i+1)...)
 }

@@ -16,10 +16,10 @@ Use a US keyboard layout in Windows. The app sends key positions, so other layou
 ## Pair over Wi-Fi
 
 1. Put the phone and the Ally on the same network. The phone's own hotspot works too. Windows usually treats a hotspot as a public network, so allow the receiver in the firewall for public networks.
-2. On the Ally, extract the `.exe` to a folder where it can stay, and open it. If Windows Firewall asks, allow it for the network type you use. It shows a code and an address, and asks whether to start with Windows.
-3. Open BTKB. It looks for PCs by itself and opens pairing when it finds one. Enter the code. If nothing happens, tap **Pair** and type the address too. In Bluetooth mode, choose **More > Use Wi-Fi** first.
+2. On the Ally, extract the `.exe` to a folder where it can stay, and open it. If Windows Firewall asks, allow it for the network type you use. It shows a QR code, and then asks whether to start with Windows.
+3. Open BTKB. It looks for PCs by itself and opens pairing when it finds one. If nothing happens, tap **Pair**. Tap **Scan QR code** and point the camera at the code on the Ally. Or type the address and code shown beside it. In Bluetooth mode, choose **More > Use Wi-Fi** first.
 
-The receiver then stays in the tray, next to the clock. Click its icon to see the code again, make a new code, turn starting with Windows on or off, or exit. If you move the file later, turn **Start with Windows** off and on again.
+The receiver then stays in the tray, next to the clock. Click its icon and choose **Show code** to see the code again. There you can also make a new code, turn starting with Windows on or off, or exit. If you move the file later, turn **Start with Windows** off and on again.
 
 The phone remembers the code and reconnects by itself while the app is on screen. Anyone who has the code can type on the PC while the receiver runs, so keep it private. **New code** locks out every phone that used the old one.
 

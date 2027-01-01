@@ -70,6 +70,7 @@ class MainActivity : Activity() {
     private var pairingOffered = false
     private var onScreen = false
     private var pairing = false
+    private var pairDialog: AlertDialog? = null
     private val updater by lazy { Updater(this) }
 
     private enum class Panel(val title: Int) {
@@ -411,6 +412,13 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(space, space / 2, space, 0)
             addView(TextView(context).apply { setText(R.string.wifi_steps) })
+            if (packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+                val scan = Button(context).apply {
+                    setText(R.string.scan)
+                    setOnClickListener { startActivityForResult(Intent(context, ScanActivity::class.java), REQUEST_SCAN) }
+                }
+                addView(scan, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            }
             addView(searchText)
             addView(choices)
             addView(address)
@@ -447,11 +455,13 @@ class MainActivity : Activity() {
                 if (address.text.toString() == pc.address) choices.check(button.id)
             }
         }
+        pairDialog = dialog
         showFound(alreadyFound)
         val search = PcSearch { pcs -> runOnUiThread { if (dialog.isShowing) showFound(pcs) } }
         search.start()
         dialog.setOnDismissListener {
             search.stop()
+            pairDialog = null
             pairing = false
             updateSearch()
         }
@@ -468,6 +478,13 @@ class MainActivity : Activity() {
                 dialog.dismiss()
             }
         }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQUEST_SCAN || resultCode != RESULT_OK) return
+        val scanned = PairingCode.parse(data?.getStringExtra(ScanActivity.RESULT).orEmpty()) ?: return
+        wifi.pair(scanned.address, scanned.code, scanned.name)
+        pairDialog?.dismiss()
     }
 
     private fun dialogField(hintText: Int, type: Int) = EditText(this).apply {
@@ -681,6 +698,7 @@ class MainActivity : Activity() {
     private companion object {
         const val REQUEST_ON_LAUNCH = 1
         const val REQUEST_ON_TAP = 2
+        const val REQUEST_SCAN = 3
         const val VISIBLE_SECONDS = 120
         const val STICKY = "sticky"
         const val USE_WIFI = "use_wifi"

@@ -10,8 +10,8 @@ android {
         applicationId = "dev.btkb"
         minSdk = 28 // BluetoothHidDevice arrived in Android 9
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
     }
     buildFeatures.buildConfig = true
 
@@ -39,5 +39,6 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.google.zxing:core:3.5.4") // reads the QR code
     testImplementation("junit:junit:4.13.2")
 }

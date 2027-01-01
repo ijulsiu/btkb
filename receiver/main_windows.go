@@ -40,7 +40,6 @@ const (
 
 	boxYesNo   = 0x0004
 	boxError   = 0x0010
-	boxInfo    = 0x0040
 	boxFront   = 0x10000
 	answerYes  = 6
 	vkCapital  = 0x14
@@ -58,6 +57,7 @@ type ui struct {
 	// taskbarCreated is broadcast when Explorer restarts and has lost every tray icon.
 	taskbarCreated uint32
 	boxOpen        bool
+	codes          codeWindow
 }
 
 func main() {
@@ -88,7 +88,7 @@ func main() {
 }
 
 func (u *ui) welcome() {
-	u.box(u.app.instructions()+"\n\nBTKB keeps running in the tray, next to the clock. Click its icon for options.", boxInfo)
+	u.showCode("BTKB keeps running in the tray, next to the clock. Click its icon for options.")
 	exe, _ := os.Executable()
 	unpacked := !strings.HasPrefix(strings.ToLower(exe), strings.ToLower(os.TempDir()))
 	if unpacked && !autostartEnabled() && u.app.once("autostart-asked") && u.box("Start BTKB with Windows, so your phone can connect at any time?", boxYesNo) == answerYes {
@@ -205,7 +205,7 @@ func (u *ui) showMenu() {
 func (u *ui) command(id uintptr) {
 	switch id {
 	case menuCode:
-		u.box(u.app.instructions(), boxInfo)
+		u.showCode("")
 	case menuAutostart:
 		u.enableAutostart(!autostartEnabled())
 	case menuNewCode:
@@ -216,7 +216,7 @@ func (u *ui) command(id uintptr) {
 			u.box(err.Error(), boxError)
 			return
 		}
-		u.box(u.app.instructions(), boxInfo)
+		u.showCode("")
 	case menuUpdates:
 		procShellExecute.Call(0, utf16Ptr("open"), utf16Ptr(downloadPage), 0, 0, showNormal)
 	case menuExit:

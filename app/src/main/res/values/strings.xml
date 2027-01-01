@@ -25,10 +25,15 @@
     <string name="status_wifi_new">Looking for your PC. Open btkb-receiver there, or tap Pair.</string>
     <string name="status_wifi_ready">Not connected. Tap Connect for %1$s.</string>
     <string name="status_wifi_unreachable">Cannot reach %1$s. Trying again. Is btkb-receiver running there, on the same Wi-Fi?</string>
-    <string name="status_wifi_wrong_code">Wrong code. Tap Pair and enter the code shown on the PC.</string>
+    <string name="status_wifi_wrong_code">Wrong code. Tap Pair and scan the code on the PC, or type it.</string>
     <string name="wifi_title">Pair over Wi-Fi</string>
-    <string name="wifi_steps">Open btkb-receiver on your PC. It shows a code and an address.</string>
+    <string name="wifi_steps">Open btkb-receiver on your PC. Scan the QR code it shows, or type its address and code here.</string>
     <string name="wifi_searching">Looking for your PC. If it does not show up, type its address.</string>
+    <string name="scan">Scan QR code</string>
+    <string name="scan_hint">Point the camera at the QR code on your PC</string>
+    <string name="scan_other">This QR code is not from btkb-receiver. Point the camera at the one in its window.</string>
+    <string name="scan_permission">BTKB may not use the camera. Type the address and code instead.</string>
+    <string name="scan_failed">The camera did not start. Type the address and code instead.</string>
     <string name="wifi_found">Found %1$s</string>
     <string name="wifi_found_several">Found several PCs. Choose one:</string>
     <string name="wifi_choice">%1$s (%2$s)</string>
