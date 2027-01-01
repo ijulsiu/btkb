@@ -60,7 +60,7 @@ Games with controls on the screen can be played by touch instead. Under **More**
 
 - **Move pad**: touches the PC's screen and drags toward your thumb. Drag the ring onto the game's joystick.
 - **Camera pad**: *Swipe on screen* slides a finger again and again for as long as you hold, for games that turn the camera that way. *Joystick on screen* works like the move pad. **Camera speed** applies to swipes too.
-- **Buttons 1 to 10 and Tab**: choose a button, then tap its place in the picture. Buttons without a place press their key.
+- **Tab and buttons 1 to 10**: choose a button, then tap its place in the picture. Buttons without a place press their key.
 
 While you place something, the PC shows a ring at that spot on its main screen. Games in exclusive fullscreen may hide the ring; use borderless or windowed mode then.
 

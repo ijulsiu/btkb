@@ -1,7 +1,7 @@
 package dev.btkb
 
 /**
- * The buttons 1 to 10 and Tab above the pads. Each touches its place on the PC's screen,
+ * The buttons Tab and 1 to 10 above the pads. Each touches its place on the PC's screen,
  * or presses its key while it has none.
  */
 class TouchButtons(
@@ -40,11 +40,11 @@ class TouchButtons(
     }
 
     companion object {
-        val LABELS = (1..10).map { it.toString() } + "Tab"
+        val LABELS = listOf("Tab") + (1..10).map { it.toString() }
         val COUNT = LABELS.size
 
-        /** HID usages of 1 to 9, 0 and Tab. */
-        private val KEYS = (0x1E..0x27) + 0x2B
+        /** HID usages of Tab, 1 to 9 and 0. */
+        private val KEYS = listOf(0x2B) + (0x1E..0x27)
 
         /** How large the ring is that shows a button's place. */
         const val RING_SIZE = 0.04f

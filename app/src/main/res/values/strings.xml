@@ -68,7 +68,7 @@
     <string name="spot_picture">The PC screen. Drag the ring to where the phone should touch.</string>
     <string name="spot_hint_stick">Drag the ring onto the game\'s joystick. While connected, your PC shows it too.</string>
     <string name="spot_hint_swipe">Drag the ring to where a finger turns the camera, away from buttons. While connected, your PC shows it too.</string>
-    <string name="touch_buttons">Buttons 1 to 10 and Tab</string>
+    <string name="touch_buttons">Tab and buttons 1 to 10</string>
     <string name="button_presses">%1$s presses its key. To touch the PC screen instead, tap the place in the picture.</string>
     <string name="button_touches">%1$s touches here. Drag the ring to move it. While connected, your PC shows it too.</string>
     <string name="button_remove">Use key</string>

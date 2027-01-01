@@ -28,13 +28,13 @@ class TouchButtonsTest {
         buttons.press(10)
         buttons.release(0)
         buttons.release(10)
-        assertEquals(listOf("keys [30]", "keys [30, 43]", "keys [43]", "keys []"), sent)
+        assertEquals(listOf("keys [43]", "keys [43, 39]", "keys [39]", "keys []"), sent)
     }
 
-    @Test fun tenIsTheZeroKey() {
-        buttons.press(9)
-        assertEquals(listOf("keys [39]"), sent)
-        assertEquals("10", TouchButtons.LABELS[9])
+    @Test fun tabComesFirstAndTenIsTheZeroKey() {
+        listOf("Tab", "1", "9", "10").forEach { buttons.press(TouchButtons.LABELS.indexOf(it)) }
+        assertEquals("keys [43, 30, 38, 39]", sent.last())
+        assertEquals("Tab", TouchButtons.LABELS.first())
     }
 
     @Test fun pressingAndReleasingTwiceCountsOnce() {
