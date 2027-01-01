@@ -88,4 +88,18 @@ class WifiProtocolTest {
         assertEquals("0601ffff80004000", hex(TouchSpot(x = 1f, y = 0.5f, size = 0.25f)))
         assertEquals("0600000000000000", hex(null))
     }
+
+    /** The receiver's tapMessage in touch_test.go has the same layout. */
+    @Test fun tapMessageNamesTheButton() {
+        fun hex(held: Boolean) = WifiProtocol.tap(11, held, TouchSpot(x = 1f, y = 0.5f, size = 0.1f)).joinToString("") { "%02x".format(it) }
+        assertEquals("070b01ffff8000", hex(true))
+        assertEquals("070b00ffff8000", hex(false))
+    }
+
+    @Test fun cameraMessageDiffersFromTouchOnlyInItsType() {
+        val report = TouchReport(TouchSpot(0.3f, 0.4f, 0.2f), held = true, dx = 0.5f, dy = -0.5f)
+        val camera = WifiProtocol.camera(report)
+        assertEquals(8, camera[0].toInt())
+        assertEquals(WifiProtocol.touch(report).drop(1), camera.drop(1))
+    }
 }

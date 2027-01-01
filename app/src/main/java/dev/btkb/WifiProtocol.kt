@@ -31,6 +31,8 @@ object WifiProtocol {
     private const val TEXT: Byte = 4
     private const val TOUCH: Byte = 5
     private const val RING: Byte = 6
+    private const val TAP: Byte = 7
+    private const val CAMERA: Byte = 8
     private val MAGIC = "BTKB3".toByteArray()
     private const val NAME_LENGTH = 4 // "BTKB", followed by the version
 
@@ -53,9 +55,15 @@ object WifiProtocol {
 
     fun media(usage: Int): ByteArray = ByteBuffer.allocate(3).put(MEDIA).putShort(usage.toShort()).array()
 
-    fun touch(report: TouchReport): ByteArray {
+    /** The move pad's finger. */
+    fun touch(report: TouchReport) = drag(TOUCH, report)
+
+    /** The camera pad's finger. */
+    fun camera(report: TouchReport) = drag(CAMERA, report)
+
+    private fun drag(type: Byte, report: TouchReport): ByteArray {
         fun signed(value: Float) = (value * Short.MAX_VALUE).roundToInt().toShort()
-        return ByteBuffer.allocate(12).put(TOUCH).put(if (report.held) 1 else 0)
+        return ByteBuffer.allocate(12).put(type).put(if (report.held) 1 else 0)
             .putShort(part(report.spot.x)).putShort(part(report.spot.y)).putShort(part(report.spot.size))
             .putShort(signed(report.dx)).putShort(signed(report.dy)).array()
     }
@@ -63,6 +71,10 @@ object WifiProtocol {
     /** Shows on the PC where [TouchStick] will touch, or hides that again when [spot] is null. */
     fun ring(spot: TouchSpot?): ByteArray = ByteBuffer.allocate(8).put(RING).put(if (spot != null) 1 else 0)
         .putShort(part(spot?.x ?: 0f)).putShort(part(spot?.y ?: 0f)).putShort(part(spot?.size ?: 0f)).array()
+
+    /** Touch button [number], from 1. */
+    fun tap(number: Int, held: Boolean, at: TouchSpot): ByteArray = ByteBuffer.allocate(7).put(TAP).put(number.toByte())
+        .put(if (held) 1 else 0).putShort(part(at.x)).putShort(part(at.y)).array()
 
     private fun part(value: Float) = (value * 0xFFFF).roundToInt().toShort()
 

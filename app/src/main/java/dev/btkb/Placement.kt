@@ -1,0 +1,143 @@
+package dev.btkb
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
+import kotlin.math.roundToInt
+
+/** One way a pad can work. Those with a [hint] touch the PC's screen and need a place there. */
+class PadChoice(val label: Int, val hint: Int? = null)
+
+/** Windows for choosing where the phone touches the PC's screen. The PC shows [showRing]'s place meanwhile. */
+class Placement(private val activity: Activity, private val showRing: (TouchSpot?) -> Unit) {
+    private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
+
+    /** Leaves [others] dp for everything else, so that the picture fits small phones too. */
+    private fun pictureHeight(others: Int) = dp((activity.resources.configuration.screenHeightDp - others).coerceIn(110, 220))
+
+    fun placePad(choices: List<PadChoice>, chosen: Int, spot: TouchSpot, onSave: (Int, TouchSpot) -> Unit) {
+        val spotView = SpotView(activity, spot, showRing)
+        val hint = TextView(activity)
+        val placing = column(
+            hint,
+            spotView to LinearLayout.LayoutParams(MATCH_PARENT, pictureHeight(230)).apply { topMargin = dp(8) },
+            sizeBar(spotView) to null,
+        )
+        val buttons = choices.map { RadioButton(activity).apply { id = View.generateViewId(); setText(it.label) } }
+        val group = RadioGroup(activity).apply {
+            orientation = RadioGroup.HORIZONTAL
+            buttons.forEach { addView(it, RadioGroup.LayoutParams(WRAP_CONTENT, dp(48)).apply { marginEnd = dp(16) }) }
+            setOnCheckedChangeListener { _, id ->
+                val text = choices[buttons.indexOfFirst { it.id == id }].hint
+                placing.visibility = if (text != null) View.VISIBLE else View.GONE
+                if (text != null) hint.setText(text)
+                showRing(if (text != null) spotView.spot else null)
+            }
+            placing.visibility = View.GONE
+            check(buttons[chosen].id)
+        }
+        open(column(group, placing to null)) {
+            onSave(buttons.indexOfFirst { it.isChecked }, spotView.spot ?: spot)
+        }
+    }
+
+    private fun sizeBar(spotView: SpotView): View {
+        val range = TouchSpot.MAX_SIZE - TouchSpot.MIN_SIZE
+        val bar = SeekBar(activity).apply {
+            id = View.generateViewId()
+            max = 100
+            progress = (((spotView.spot?.size ?: 0f) - TouchSpot.MIN_SIZE) / range * max).roundToInt()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                    spotView.spot = spotView.spot?.copy(size = TouchSpot.MIN_SIZE + range * progress / max)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+            })
+        }
+        return LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(activity).apply { setText(R.string.spot_size); labelFor = bar.id })
+            addView(bar, LinearLayout.LayoutParams(0, dp(40), 1f))
+        }
+    }
+
+    fun placeButtons(current: List<TouchSpot?>, onSave: (List<TouchSpot?>) -> Unit) {
+        val spots = current.toMutableList()
+        var chosen = 0
+        val hint = TextView(activity).apply { minLines = 2 }
+        val tabs = mutableListOf<Button>()
+        lateinit var remove: Button
+        fun describe() {
+            val name = TouchButtons.LABELS[chosen]
+            val placed = spots[chosen] != null
+            hint.text = activity.getString(if (placed) R.string.button_touches else R.string.button_presses, name)
+            remove.isEnabled = placed
+        }
+        val spotView = SpotView(activity, spots[0]) { spot ->
+            spots[chosen] = spot
+            showRing(spot)
+            describe()
+        }
+        fun choose(button: Int) {
+            chosen = button
+            tabs.forEachIndexed { i, tab -> tab.isActivated = i == button }
+            spotView.spot = spots[button]
+            spotView.marks = TouchButtons.LABELS.zip(spots).filterIndexed { i, _ -> i != button }
+                .mapNotNull { (name, spot) -> spot?.let { name to it } }
+            describe()
+        }
+        val row = LinearLayout(activity)
+        TouchButtons.LABELS.forEachIndexed { i, label ->
+            val tab = Button(activity, null, 0).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE, active = Look.TEXT)
+                setTextColor(Style.textColors(Look.INK, Look.TEXT, active = Look.INK))
+                setOnClickListener { choose(i) }
+            }
+            tabs += tab
+            row.addView(tab, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        val dialog = open(
+            column(row, hint to null, spotView to LinearLayout.LayoutParams(MATCH_PARENT, pictureHeight(210)).apply { topMargin = dp(4) }),
+            neutral = R.string.button_remove,
+        ) { onSave(spots) }
+        // Set here, not in the builder, so that it keeps the window open.
+        remove = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+        remove.setOnClickListener { spotView.spot = null }
+        choose(0)
+        showRing(spots[0])
+    }
+
+    private fun column(first: View, vararg others: Pair<View, LinearLayout.LayoutParams?>) = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(first)
+        for ((view, params) in others) {
+            addView(view, params ?: LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+    }
+
+    private fun open(content: View, neutral: Int? = null, onSave: () -> Unit): AlertDialog {
+        content.setPadding(dp(20), dp(8), dp(20), 0)
+        return AlertDialog.Builder(activity)
+            .setView(ScrollView(activity).apply { addView(content) })
+            .setPositiveButton(R.string.save) { _, _ -> onSave() }
+            .setNegativeButton(R.string.cancel, null)
+            .apply { if (neutral != null) setNeutralButton(neutral, null) }
+            .setOnDismissListener { showRing(null) }
+            .show()
+    }
+}

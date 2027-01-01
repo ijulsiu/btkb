@@ -56,7 +56,13 @@ After that, BTKB reconnects to the last PC when you open it. The app must stay o
 
 **D-pad** is for games that turn the camera with right-click. The left pad walks with W, A, S and D, in eight directions. The right pad holds right-click while you touch it and keeps turning the camera towards your thumb, faster the further out you push. Set the speed under **More > Camera speed**.
 
-Does the game use those keys for something else, but have a joystick you can touch on the PC's screen? Choose **More > Move pad > Touch on the PC screen** and drag the ring onto that joystick. While the phone is connected, the PC shows the same ring over the game. Some games in exclusive fullscreen hide it; use borderless or windowed mode then. The left pad then touches the screen there. This needs Wi-Fi, and it works on the PC's main screen.
+Games with controls on the screen can be played by touch instead. Under **More**, over Wi-Fi only:
+
+- **Move pad**: touches the PC's screen and drags toward your thumb. Drag the ring onto the game's joystick.
+- **Camera pad**: *Swipe on screen* slides a finger again and again for as long as you hold, for games that turn the camera that way. *Joystick on screen* works like the move pad. **Camera speed** applies to swipes too.
+- **Buttons 1 to 10 and Tab**: choose a button, then tap its place in the picture. Buttons without a place press their key.
+
+While you place something, the PC shows a ring at that spot on its main screen. Games in exclusive fullscreen may hide the ring; use borderless or windowed mode then.
 
 The row above Keys and Touchpad has shortcuts such as Alt+Tab, Copy and volume. Hide it under **More**.
 

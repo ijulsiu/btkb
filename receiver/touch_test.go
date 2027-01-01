@@ -161,6 +161,21 @@ func TestQuickTapStaysLongEnough(t *testing.T) {
 	expect(t, r)
 }
 
+func TestTwoQuickTapsStayTwo(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	for range 2 {
+		ty.Handle(tapMessage(1, 1))
+		ty.Handle(tapMessage(1, 0))
+	}
+	time.Sleep(100 * time.Millisecond)
+	got := strings.Join(landings(r.take()), ", ")
+	down, up := "button 1 down 0.75 0.50 0.000 0.000", "button 1 up 0.75 0.50 0.000 0.000"
+	if want := strings.Join([]string{down, up, down, up}, ", "); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
 func TestReleaseLiftsEveryFinger(t *testing.T) {
 	r := &recorder{}
 	ty := newTypist(r)

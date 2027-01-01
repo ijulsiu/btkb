@@ -7,7 +7,10 @@ import org.junit.Test
 class PadsTest {
     private val keys = mutableListOf<String>()
     private val mouse = mutableListOf<MouseReport>()
-    private val move = MovePad { report -> keys += report.drop(2).filter { it != 0.toByte() }.map { LETTERS.getValue(it.toInt()) }.sorted().joinToString("") }
+    private val held = HeldKeys { report ->
+        keys += report.drop(2).filter { it != 0.toByte() }.map { LETTERS.getValue(it.toInt()) }.sorted().joinToString("")
+    }
+    private val move = MovePad(held.control())
     private val camera = CameraPad { mouse += it }
 
     @Test fun eachDirectionPressesItsKey() {
@@ -40,6 +43,15 @@ class PadsTest {
     @Test fun fingerBeyondThePadStillMoves() {
         move.touch(3f, 0f)
         assertEquals(listOf("D"), keys)
+    }
+
+    @Test fun anotherButtonDoesNotStopTheWalk() {
+        val button = held.control()
+        move.touch(0f, -0.8f)
+        button(listOf(0x1E))
+        button(emptyList())
+        move.release()
+        assertEquals(listOf("W", "1W", "W", ""), keys)
     }
 
     @Test fun touchingTheCameraPadHoldsRightClick() {
@@ -122,6 +134,6 @@ class PadsTest {
     }
 
     private companion object {
-        val LETTERS = mapOf(0x1A to "W", 0x04 to "A", 0x16 to "S", 0x07 to "D")
+        val LETTERS = mapOf(0x1A to "W", 0x04 to "A", 0x16 to "S", 0x07 to "D", 0x1E to "1")
     }
 }

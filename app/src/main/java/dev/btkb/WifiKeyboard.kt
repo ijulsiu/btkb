@@ -76,6 +76,8 @@ class WifiKeyboard(
     override fun sendKeys(report: ByteArray) = send(WifiProtocol.keys(report))
     override fun sendMouse(report: MouseReport) = send(WifiProtocol.mouse(report))
     fun sendTouch(report: TouchReport) = send(WifiProtocol.touch(report))
+    fun sendCamera(report: TouchReport) = send(WifiProtocol.camera(report))
+    fun sendTap(number: Int, held: Boolean, at: TouchSpot) = send(WifiProtocol.tap(number, held, at))
     fun showRing(spot: TouchSpot?) = send(WifiProtocol.ring(spot))
     override fun sendMedia(usage: Int) = send(WifiProtocol.media(usage))
     override fun sendText(text: String): Int {

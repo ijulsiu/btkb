@@ -5,30 +5,38 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 
-/** A small picture of the PC's screen. Drag the ring to where the game has its joystick. */
+/** A small picture of the PC's screen. Drag the ring to the place to touch. */
 @SuppressLint("ViewConstructor") // Created in code only.
-class SpotView(context: Context, spot: TouchSpot, private val onMove: (TouchSpot) -> Unit) : View(context) {
+class SpotView(context: Context, spot: TouchSpot?, private val onMove: (TouchSpot?) -> Unit) : View(context) {
+    /** The ring. Without one, touching the picture creates it. */
     var spot = spot
-        private set(value) {
+        set(value) {
             if (field == value) return
             field = value
             invalidate()
             onMove(value)
         }
 
+    /** Other places, shown by name. */
+    var marks: List<Pair<String, TouchSpot>> = emptyList()
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     private val density = resources.displayMetrics.density
     private val screen = RectF()
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    init {
-        contentDescription = context.getString(R.string.spot_hint)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics)
     }
 
-    fun resize(size: Float) {
-        spot = spot.copy(size = size)
+    init {
+        contentDescription = context.getString(R.string.spot_picture)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -47,24 +55,36 @@ class SpotView(context: Context, spot: TouchSpot, private val onMove: (TouchSpot
         paint.color = Look.LINE
         canvas.drawRoundRect(screen, 4 * density, 4 * density, paint)
 
-        val x = screen.left + spot.x * screen.width()
-        val y = screen.top + spot.y * screen.height()
         canvas.save()
         canvas.clipRect(screen)
-        paint.color = Look.TEXT
-        paint.strokeWidth = 2 * density
-        canvas.drawCircle(x, y, spot.size * screen.height(), paint)
         paint.style = Paint.Style.FILL
-        canvas.drawCircle(x, y, 3 * density, paint)
+        paint.color = Look.DIM
+        for ((name, mark) in marks) {
+            canvas.drawText(name, x(mark), y(mark) - (paint.ascent() + paint.descent()) / 2, paint)
+        }
+        spot?.let { drawRing(canvas, it) }
         canvas.restore()
     }
+
+    private fun drawRing(canvas: Canvas, ring: TouchSpot) {
+        paint.color = Look.TEXT
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2 * density
+        canvas.drawCircle(x(ring), y(ring), ring.size * screen.height(), paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawCircle(x(ring), y(ring), 2 * density, paint)
+    }
+
+    private fun x(place: TouchSpot) = screen.left + place.x * screen.width()
+    private fun y(place: TouchSpot) = screen.top + place.y * screen.height()
 
     @SuppressLint("ClickableViewAccessibility") // The ring is dragged, not clicked.
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) parent.requestDisallowInterceptTouchEvent(true)
-        spot = spot.copy(
+        spot = TouchSpot(
             x = ((event.x - screen.left) / screen.width()).coerceIn(0f, 1f),
             y = ((event.y - screen.top) / screen.height()).coerceIn(0f, 1f),
+            size = spot?.size ?: TouchButtons.RING_SIZE,
         )
         return true
     }

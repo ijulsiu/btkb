@@ -18,7 +18,6 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -34,11 +33,9 @@ import android.widget.PopupMenu
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.concurrent.thread
-import kotlin.math.roundToInt
 
 @SuppressLint("MissingPermission") // Every Bluetooth call sits behind hasPermissions().
 class MainActivity : Activity() {
@@ -49,6 +46,14 @@ class MainActivity : Activity() {
     private lateinit var shortcutButtons: List<Button>
     private lateinit var touchpadView: TouchpadView
     private lateinit var padsView: PadsView
+    private lateinit var buttonRow: TouchButtonRow
+    private lateinit var padsPanel: View
+
+    /** Shared by the move pad and the buttons above it, which can be held together. */
+    private val heldKeys = HeldKeys { link?.sendKeys(it) }
+    private val moveKeys = heldKeys.control()
+    private val touchButtons = TouchButtons(heldKeys.control()) { number, held, at -> wifi.sendTap(number, held, at) }
+    private val placement = Placement(this) { wifi.showRing(it) }
     private lateinit var textPanel: TextPanel
     private lateinit var tabs: Map<Panel, Button>
     private lateinit var wifi: WifiKeyboard
@@ -184,6 +189,7 @@ class MainActivity : Activity() {
         keyboardView.releaseAll()
         touchpadView.releaseAll()
         padsView.releaseAll()
+        buttonRow.releaseAll()
     }
 
     private fun show(next: Panel) {
@@ -201,9 +207,8 @@ class MainActivity : Activity() {
         keyboardView.visibility = visibleIf(game || next == Panel.KEYS)
         touchpadView.visibility = visibleIf(next == Panel.TOUCHPAD)
         textPanel.visibility = visibleIf(next == Panel.TEXT)
-        padsView.visibility = visibleIf(next == Panel.PADS)
-        padsView.cameraSpeed = cameraSpeed()
-        updateMovePad()
+        padsPanel.visibility = visibleIf(next == Panel.PADS)
+        updatePads()
         // Text needs the height, and games must not have Alt+F4 within reach.
         shortcutRow.visibility =
             visibleIf(prefs.getBoolean(SHORTCUTS, true) && (next == Panel.KEYS || next == Panel.TOUCHPAD))
@@ -214,71 +219,53 @@ class MainActivity : Activity() {
 
     private fun gameSlots() = GameLayout.parse(prefs.getString(GAME_KEYS, null))
 
-    /** Bluetooth has no touch, so the pad uses keys there. */
-    private fun updateMovePad() {
-        val touch = useWifi && prefs.getBoolean(MOVE_BY_TOUCH, false)
-        padsView.moveBy(if (touch) TouchSpot.parse(prefs.getString(TOUCH_SPOT, null)) else null)
+    /** Bluetooth has no touch, so the pads are keys and a mouse there. */
+    private fun updatePads() {
+        val movesByTouch = useWifi && prefs.getBoolean(MOVE_BY_TOUCH, false)
+        val cameraMode = if (useWifi) cameraMode() else CameraMode.MOUSE
+        val cameraSpot = TouchSpot.parseOrNull(prefs.getString(CAMERA_SPOT, null)) ?: TouchSpot.CAMERA
+        padsView.use(
+            if (movesByTouch) TouchStick(moveSpot(), wifi::sendTouch) else MovePad(moveKeys),
+            if (movesByTouch) R.string.pad_move_touch else R.string.pad_move,
+            when (cameraMode) {
+                CameraMode.MOUSE -> CameraPad { link?.sendMouse(it) }.also { it.speed = cameraSpeed() }
+                CameraMode.SWIPE -> TouchSwipe(cameraSpot, cameraSpeed(), wifi::sendCamera)
+                CameraMode.STICK -> TouchStick(cameraSpot, wifi::sendCamera)
+            },
+            cameraMode.label,
+        )
+        touchButtons.spots = TouchButtons.parse(if (useWifi) prefs.getString(BUTTON_SPOTS, null) else null)
     }
 
-    private fun chooseMovePad() {
-        val spotView = SpotView(this, TouchSpot.parse(prefs.getString(TOUCH_SPOT, null)), wifi::showRing)
-        val range = TouchSpot.MAX_SIZE - TouchSpot.MIN_SIZE
-        val size = SeekBar(this).apply {
-            max = 100
-            progress = ((spotView.spot.size - TouchSpot.MIN_SIZE) / range * max).roundToInt()
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) =
-                    spotView.resize(TouchSpot.MIN_SIZE + range * progress / max)
-                override fun onStartTrackingTouch(bar: SeekBar) = Unit
-                override fun onStopTrackingTouch(bar: SeekBar) = Unit
-            })
-        }
-        val placing = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(context).apply { setText(R.string.spot_hint) })
-            // Leaves room for the choices above and the buttons below on small phones.
-            val height = (resources.configuration.screenHeightDp - 230).coerceIn(110, 220)
-            addView(spotView, LinearLayout.LayoutParams(MATCH_PARENT, dp(height)).apply { topMargin = dp(8) })
-            addView(
-                LinearLayout(context).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    val label = TextView(context).apply {
-                        setText(R.string.spot_size)
-                        labelFor = View.generateViewId().also { size.id = it }
-                    }
-                    addView(label)
-                    addView(size, LinearLayout.LayoutParams(0, dp(40), 1f))
-                },
-            )
-        }
-        val keys = RadioButton(this).apply { id = View.generateViewId(); setText(R.string.move_by_keys) }
-        val touch = RadioButton(this).apply { id = View.generateViewId(); setText(R.string.move_by_touch) }
-        val choice = RadioGroup(this).apply {
-            orientation = RadioGroup.HORIZONTAL
-            addView(keys, RadioGroup.LayoutParams(WRAP_CONTENT, dp(48)).apply { marginEnd = dp(24) })
-            addView(touch, RadioGroup.LayoutParams(WRAP_CONTENT, dp(48)))
-            setOnCheckedChangeListener { _, id ->
-                placing.visibility = visibleIf(id == touch.id)
-                wifi.showRing(if (id == touch.id) spotView.spot else null)
-            }
-            placing.visibility = View.GONE
-            check(if (prefs.getBoolean(MOVE_BY_TOUCH, false)) touch.id else keys.id)
-        }
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(choice)
-            addView(placing)
-        }
-        AlertDialog.Builder(this)
-            .setView(ScrollView(this).apply { addView(form) })
-            .setPositiveButton(R.string.save) { _, _ ->
-                prefs.edit().putBoolean(MOVE_BY_TOUCH, touch.isChecked).putString(TOUCH_SPOT, spotView.spot.format()).apply()
-                show(Panel.PADS)
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { wifi.showRing(null) }
-            .show()
+    private fun moveSpot() = TouchSpot.parse(prefs.getString(TOUCH_SPOT, null))
+
+    private fun cameraMode() = CameraMode.entries.find { it.name == prefs.getString(CAMERA_MODE, null) } ?: CameraMode.MOUSE
+
+    private fun chooseMovePad() = placement.placePad(
+        listOf(PadChoice(R.string.move_by_keys), PadChoice(R.string.by_touch, R.string.spot_hint_stick)),
+        if (prefs.getBoolean(MOVE_BY_TOUCH, false)) 1 else 0,
+        moveSpot(),
+    ) { choice, spot ->
+        prefs.edit().putBoolean(MOVE_BY_TOUCH, choice == 1).putString(TOUCH_SPOT, spot.format()).apply()
+        show(Panel.PADS)
+    }
+
+    private fun chooseCameraPad() = placement.placePad(
+        listOf(
+            PadChoice(R.string.camera_by_mouse),
+            PadChoice(R.string.camera_by_swipe, R.string.spot_hint_swipe),
+            PadChoice(R.string.camera_by_stick, R.string.spot_hint_stick),
+        ),
+        cameraMode().ordinal,
+        TouchSpot.parseOrNull(prefs.getString(CAMERA_SPOT, null)) ?: TouchSpot.CAMERA,
+    ) { choice, spot ->
+        prefs.edit().putString(CAMERA_MODE, CameraMode.entries[choice].name).putString(CAMERA_SPOT, spot.format()).apply()
+        show(Panel.PADS)
+    }
+
+    private fun placeButtons() = placement.placeButtons(TouchButtons.parse(prefs.getString(BUTTON_SPOTS, null))) { spots ->
+        prefs.edit().putString(BUTTON_SPOTS, TouchButtons.format(spots)).apply()
+        show(Panel.PADS)
     }
 
     private fun cameraSpeed() =
@@ -290,7 +277,7 @@ class MainActivity : Activity() {
             .setTitle(R.string.camera_speed)
             .setSingleChoiceItems(names.toTypedArray(), cameraSpeed().ordinal) { dialog, i ->
                 prefs.edit().putString(CAMERA_SPEED, CameraSpeed.entries[i].name).apply()
-                padsView.cameraSpeed = cameraSpeed()
+                updatePads()
                 dialog.dismiss()
             }
             .setNegativeButton(R.string.cancel, null)
@@ -326,11 +313,15 @@ class MainActivity : Activity() {
             add(getString(if (useWifi) R.string.use_bluetooth else R.string.use_wifi)) { switchMode() }
             add(getString(R.string.pair)) { pair() }
             if (linked) add(getString(R.string.disconnect)) { link?.disconnect() }
+            if (useWifi) { // Bluetooth cannot touch the screen.
+                add(getString(R.string.move_pad)) { chooseMovePad() }
+                add(getString(R.string.camera_pad)) { chooseCameraPad() }
+                add(getString(R.string.touch_buttons)) { placeButtons() }
+            }
+            add(getString(R.string.camera_speed)) { chooseCameraSpeed() }
             add(getString(R.string.sticky), prefs.getBoolean(STICKY, true)) { toggle(STICKY) }
             add(getString(R.string.shortcuts), prefs.getBoolean(SHORTCUTS, true)) { toggle(SHORTCUTS) }
             add(getString(R.string.game_keys)) { chooseGameSlot() }
-            add(getString(R.string.move_pad)) { chooseMovePad() }
-            add(getString(R.string.camera_speed)) { chooseCameraSpeed() }
             add(getString(R.string.update_check, BuildConfig.VERSION_NAME)) { updater.checkNow() }
             show()
         }
@@ -370,7 +361,7 @@ class MainActivity : Activity() {
         stopLink()
         useWifi = !useWifi
         prefs.edit().putBoolean(USE_WIFI, useWifi).apply()
-        updateMovePad()
+        updatePads()
         startLink()
     }
 
@@ -542,6 +533,7 @@ class MainActivity : Activity() {
         keyboardView.connected = connected
         touchpadView.connected = connected
         padsView.connected = connected
+        buttonRow.connected = connected
         shortcutButtons.forEach { it.isActivated = connected }
     }
 
@@ -574,7 +566,13 @@ class MainActivity : Activity() {
     private fun buildLayout(): View {
         keyboardView = KeyboardView(this) { link?.sendKeys(it) }
         touchpadView = TouchpadView(this) { link?.sendMouse(it) }
-        padsView = PadsView(this, { link?.sendKeys(it) }, { link?.sendMouse(it) }, { wifi.sendTouch(it) })
+        padsView = PadsView(this)
+        buttonRow = TouchButtonRow(this, touchButtons)
+        padsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(buttonRow, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
+            addView(padsView, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
         textPanel = TextPanel(this, ::sendText)
         statusStrip = StatusStrip(this) { connect() }
         tabs = Panel.entries.associateWith { tab -> tabButton(tab.title, divider = false) { show(tab) } }
@@ -594,7 +592,7 @@ class MainActivity : Activity() {
         val panels = FrameLayout(this).apply {
             addView(keyboardView)
             addView(touchpadView)
-            addView(padsView)
+            addView(padsPanel)
             addView(textPanel)
         }
         return LinearLayout(this).apply {
@@ -712,6 +710,9 @@ class MainActivity : Activity() {
         const val CAMERA_SPEED = "camera_speed"
         const val MOVE_BY_TOUCH = "move_by_touch"
         const val TOUCH_SPOT = "touch_spot"
+        const val CAMERA_MODE = "camera_mode"
+        const val CAMERA_SPOT = "camera_spot"
+        const val BUTTON_SPOTS = "button_spots"
 
         /** How much of the top bar belongs to the tabs. The status gets the rest. */
         const val TABS_SHARE = 0.52f

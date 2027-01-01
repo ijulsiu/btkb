@@ -29,10 +29,27 @@ interface DirectionPad {
     val pressed: Set<Direction>
     fun touch(x: Float, y: Float)
     fun release()
+
+    /** Called once per drawn frame while the pad is held. */
+    fun tick(elapsedMs: Long) = Unit
+}
+
+/** Joins the keys held on several controls, because each report lists all of them. */
+class HeldKeys(private val send: (ByteArray) -> Unit) {
+    private val held = mutableMapOf<Any, List<Int>>()
+
+    /** Returns where one control reports its held keys. */
+    fun control(): (List<Int>) -> Unit {
+        val own = Any()
+        return { keys ->
+            held[own] = keys
+            send(HidReport.build(0, held.values.flatten()))
+        }
+    }
 }
 
 /** Walks with W, A, S and D. Diagonals press two keys. */
-class MovePad(private val send: (ByteArray) -> Unit) : DirectionPad {
+class MovePad(private val send: (List<Int>) -> Unit) : DirectionPad {
     override var pressed = emptySet<Direction>()
         private set
 
@@ -43,12 +60,31 @@ class MovePad(private val send: (ByteArray) -> Unit) : DirectionPad {
     private fun press(directions: Set<Direction>) {
         if (directions == pressed) return
         pressed = directions
-        send(HidReport.build(0, directions.map { it.key }))
+        send(directions.map { it.key })
     }
 }
 
 /** Top speed in mouse steps per second. Games turn these into very different angles. */
-enum class CameraSpeed(val stepsPerSecond: Int) { SLOW(450), NORMAL(900), FAST(1800) }
+enum class CameraSpeed(val stepsPerSecond: Int) {
+    SLOW(450), NORMAL(900), FAST(1800);
+
+    /** The same for a finger on the screen, in screen heights. */
+    val screensPerSecond get() = stepsPerSecond / 1500f
+}
+
+/** How hard a camera pad is pushed, from 0 to 1. Gentle pushes turn much slower, for aiming. */
+fun cameraPush(x: Float, y: Float): Float {
+    val length = hypot(x, y)
+    if (length <= CAMERA_DEAD_ZONE) return 0f
+    val push = ((length - CAMERA_DEAD_ZONE) / (1 - CAMERA_DEAD_ZONE)).coerceAtMost(1f)
+    return CAMERA_GENTLEST + (1 - CAMERA_GENTLEST) * push * push
+}
+
+private const val CAMERA_DEAD_ZONE = 0.2f
+private const val CAMERA_GENTLEST = 0.1f
+
+/** After a stall, turn as if little time had passed instead of spinning round. */
+const val LONGEST_FRAME_MS = 50L
 
 /** Holds the right mouse button while touched, and keeps moving the mouse towards the finger. */
 class CameraPad(private val emit: (MouseReport) -> Unit) : DirectionPad {
@@ -74,13 +110,11 @@ class CameraPad(private val emit: (MouseReport) -> Unit) : DirectionPad {
         emit(MouseReport(RIGHT_BUTTON))
     }
 
-    /** Call once per drawn frame while the pad is held. */
-    fun tick(elapsedMs: Long) {
+    override fun tick(elapsedMs: Long) {
+        val push = cameraPush(x, y)
+        if (!held || push == 0f) return
         val length = hypot(x, y)
-        if (!held || length <= DEAD_ZONE) return
-        val push = ((length - DEAD_ZONE) / (1 - DEAD_ZONE)).coerceAtMost(1f)
-        val steps = speed.stepsPerSecond * (GENTLEST + (1 - GENTLEST) * push * push) *
-            elapsedMs.coerceIn(0, LONGEST_FRAME_MS) / 1000
+        val steps = speed.stepsPerSecond * push * elapsedMs.coerceIn(0, LONGEST_FRAME_MS) / 1000
         restX += x / length * steps
         restY += y / length * steps
         val dx = restX.toInt()
@@ -99,10 +133,5 @@ class CameraPad(private val emit: (MouseReport) -> Unit) : DirectionPad {
 
     private companion object {
         const val RIGHT_BUTTON = 2
-        const val DEAD_ZONE = 0.2f
-        const val GENTLEST = 0.1f
-
-        /** After a stall, turn as if little time had passed instead of spinning round. */
-        const val LONGEST_FRAME_MS = 50L
     }
 }

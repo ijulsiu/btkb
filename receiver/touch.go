@@ -77,6 +77,9 @@ func (h *hand) press(id int, at touchPoint) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	f := &h.fingers[id]
+	if !f.held && f.down {
+		h.step(true) // the last touch is still finishing
+	}
 	f.target = at
 	if !f.held {
 		f.held = true

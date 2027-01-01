@@ -16,19 +16,12 @@ import android.view.View
 
 /** Two direction pads: move on the left, camera on the right. Each half of the screen belongs to its pad. */
 @SuppressLint("ViewConstructor") // Created in code only.
-class PadsView(
-    context: Context,
-    private val sendKeys: (ByteArray) -> Unit,
-    sendMouse: (MouseReport) -> Unit,
-    private val sendTouch: (TouchReport) -> Unit,
-) : View(context) {
-    private var move: DirectionPad = MovePad(sendKeys)
-    private val camera = CameraPad(sendMouse)
+class PadsView(context: Context) : View(context) {
+    private var move: DirectionPad? = null
+    private var camera: DirectionPad? = null
     private var moveFinger = NONE
     private var cameraFinger = NONE
     private var lastFrame = 0L
-
-    var cameraSpeed by camera::speed
 
     var connected = false
         set(value) {
@@ -45,8 +38,8 @@ class PadsView(
         color = Look.DIM
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
     }
-    private var moveLabel = context.getString(R.string.pad_move)
-    private val cameraLabel = context.getString(R.string.pad_camera)
+    private var moveLabel = ""
+    private var cameraLabel = ""
 
     private val radius get() = minOf(width / 4f - 16 * density, (height - 2 * text.fontSpacing) / 2)
     private val centerY get() = (height - text.fontSpacing) / 2
@@ -55,18 +48,20 @@ class PadsView(
         contentDescription = context.getString(R.string.pads)
     }
 
-    /** Walks by touching the PC's screen at [spot], or with keys when it is null. */
-    fun moveBy(spot: TouchSpot?) {
+    /** Gives both halves their work. The labels are text resources. */
+    fun use(move: DirectionPad, moveLabel: Int, camera: DirectionPad, cameraLabel: Int) {
         releaseAll()
-        move = if (spot == null) MovePad(sendKeys) else TouchStick(spot, sendTouch)
-        moveLabel = context.getString(if (spot == null) R.string.pad_move else R.string.pad_move_touch)
+        this.move = move
+        this.camera = camera
+        this.moveLabel = context.getString(moveLabel)
+        this.cameraLabel = context.getString(cameraLabel)
     }
 
     fun releaseAll() {
         moveFinger = NONE
         cameraFinger = NONE
-        move.release()
-        camera.release()
+        move?.release()
+        camera?.release()
         invalidate()
     }
 
@@ -75,8 +70,8 @@ class PadsView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        drawPad(canvas, width / 4f, move.pressed, moveLabel)
-        drawPad(canvas, width * 3 / 4f, camera.pressed, cameraLabel)
+        drawPad(canvas, width / 4f, move?.pressed.orEmpty(), moveLabel)
+        drawPad(canvas, width * 3 / 4f, camera?.pressed.orEmpty(), cameraLabel)
     }
 
     private fun drawPad(canvas: Canvas, centerX: Float, pressed: Set<Direction>, label: String) {
@@ -138,11 +133,11 @@ class PadsView(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> when (finger) {
                 moveFinger -> {
                     moveFinger = NONE
-                    move.release()
+                    move?.release()
                 }
                 cameraFinger -> {
                     cameraFinger = NONE
-                    camera.release()
+                    camera?.release()
                 }
             }
             MotionEvent.ACTION_CANCEL -> releaseAll()
@@ -155,8 +150,8 @@ class PadsView(
         for (i in 0 until event.pointerCount) {
             val y = (event.getY(i) - centerY) / radius
             when (event.getPointerId(i)) {
-                moveFinger -> move.touch((event.getX(i) - width / 4f) / radius, y)
-                cameraFinger -> camera.touch((event.getX(i) - width * 3 / 4f) / radius, y)
+                moveFinger -> move?.touch((event.getX(i) - width / 4f) / radius, y)
+                cameraFinger -> camera?.touch((event.getX(i) - width * 3 / 4f) / radius, y)
             }
         }
     }
@@ -166,7 +161,7 @@ class PadsView(
         override fun run() {
             if (cameraFinger == NONE) return
             val now = SystemClock.uptimeMillis()
-            camera.tick(now - lastFrame)
+            camera?.tick(now - lastFrame)
             lastFrame = now
             postOnAnimation(this)
         }

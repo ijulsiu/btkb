@@ -12,13 +12,18 @@ data class TouchSpot(val x: Float, val y: Float, val size: Float) {
     companion object {
         /** Where most games put it: bottom left. */
         val DEFAULT = TouchSpot(0.15f, 0.72f, 0.12f)
-        const val MIN_SIZE = 0.03f
-        const val MAX_SIZE = 0.3f
 
-        fun parse(saved: String?): TouchSpot {
-            val (x, y, size) = saved.orEmpty().split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 3 } ?: return DEFAULT
-            return if (x in 0f..1f && y in 0f..1f && size in MIN_SIZE..MAX_SIZE) TouchSpot(x, y, size) else DEFAULT
+        /** Right of the middle, where most games let a finger turn the camera. */
+        val CAMERA = TouchSpot(0.7f, 0.45f, 0.3f)
+        const val MIN_SIZE = 0.03f
+        const val MAX_SIZE = 0.4f
+
+        fun parseOrNull(saved: String?): TouchSpot? {
+            val (x, y, size) = saved.orEmpty().split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 3 } ?: return null
+            return if (x in 0f..1f && y in 0f..1f && size in MIN_SIZE..MAX_SIZE) TouchSpot(x, y, size) else null
         }
+
+        fun parse(saved: String?) = parseOrNull(saved) ?: DEFAULT
     }
 }
 
