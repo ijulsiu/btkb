@@ -12,6 +12,9 @@ var (
 	kernel32 = syscall.NewLazyDLL("kernel32.dll")
 
 	procSendInput             = user32.NewProc("SendInput")
+	procInitTouch             = user32.NewProc("InitializeTouchInjection")
+	procInjectTouch           = user32.NewProc("InjectTouchInput")
+	procGetSystemMetrics      = user32.NewProc("GetSystemMetrics")
 	procGetKeyState           = user32.NewProc("GetKeyState")
 	procRegisterClass         = user32.NewProc("RegisterClassExW")
 	procCreateWindow          = user32.NewProc("CreateWindowExW")

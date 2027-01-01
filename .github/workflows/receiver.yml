@@ -1,0 +1,23 @@
+# Runs the receiver's tests on Windows, where input really reaches a window.
+name: Receiver
+
+on:
+  push:
+    paths: ["receiver/**", ".github/workflows/receiver.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: receiver/go.mod
+          cache: false
+      - run: go test -v -count=1 ./...
+        working-directory: receiver
+        env:
+          BTKB_DESKTOP: 1

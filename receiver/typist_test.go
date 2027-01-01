@@ -11,6 +11,8 @@ import (
 type recorder struct {
 	mu     sync.Mutex
 	events []string
+
+	refuseTouch int
 }
 
 func (r *recorder) Key(scan uint16, extended, down bool) {

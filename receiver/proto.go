@@ -25,6 +25,8 @@ import (
 //	msgMouse: button bits, then int16 dx, dy, wheel, horizontal wheel (1/120 notch)
 //	msgMedia: uint16 usage from the HID consumer page
 //	msgText:  UTF-8 text
+//	msgTouch: 1 to hold or 0 to lift, then uint16 x, y (65535 = the far edge of the screen)
+//	          and size (65535 = the screen's height), then int16 dx, dy (32767 = size)
 //
 // Frames to the phone hold one byte, the HID keyboard LEDs.
 //
@@ -42,9 +44,10 @@ const (
 	msgMouse = 2
 	msgMedia = 3
 	msgText  = 4
+	msgTouch = 5
 )
 
-var magic = []byte("BTKB2")
+var magic = []byte("BTKB3")
 
 // normalizeCode accepts lower case, any separators, and O, I, L typed for 0, 1, 1.
 func normalizeCode(code string) string {

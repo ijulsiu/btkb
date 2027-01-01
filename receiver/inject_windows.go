@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sync"
 	"sync/atomic"
 	"unicode/utf16"
 	"unsafe"
@@ -147,6 +148,78 @@ func (*windowsInjector) Text(text string) {
 	if len(inputs) > 0 {
 		sendKeys(inputs...)
 	}
+}
+
+// touchInfo is the 64-bit Win32 POINTER_TOUCH_INFO.
+type touchInfo struct {
+	kind         uint32
+	id           uint32
+	frame        uint32
+	flags        uint32
+	device       uintptr
+	window       uintptr
+	pixel        point
+	himetric     point
+	rawPixel     point
+	rawHimetric  point
+	time         uint32
+	history      uint32
+	data         int32
+	keyStates    uint32
+	performance  uint64
+	buttonChange int32
+	_            uint32
+	touchFlags   uint32
+	touchMask    uint32
+	contact      rect
+	rawContact   rect
+	orientation  uint32
+	pressure     uint32
+}
+
+type rect struct{ left, top, right, bottom int32 }
+
+var _ = [1]struct{}{}[unsafe.Sizeof(touchInfo{})-144]
+
+const (
+	pointerTouch         = 2
+	touchFeedbackDefault = 1
+	contactArea          = 1
+	contactRadius        = 4 // pixels
+
+	pointerInRange   = 0x00002
+	pointerInContact = 0x00004
+	pointerDown      = 0x10000
+	pointerUpdate    = 0x20000
+	pointerUp        = 0x40000
+)
+
+var touchFlags = [...]uint32{
+	touchDown: pointerDown | pointerInRange | pointerInContact,
+	touchMove: pointerUpdate | pointerInRange | pointerInContact,
+	touchUp:   pointerUp,
+}
+
+// touchReady allows one injected finger, which does not disturb real ones.
+var touchReady = sync.OnceValue(func() bool {
+	if procInitTouch.Find() != nil || procInjectTouch.Find() != nil {
+		return false
+	}
+	ok, _, _ := procInitTouch.Call(1, touchFeedbackDefault)
+	return ok != 0
+})
+
+func (*windowsInjector) Touch(phase touchPhase, at touchPoint) bool {
+	if !touchReady() {
+		return false
+	}
+	width, _, _ := procGetSystemMetrics.Call(0)
+	height, _, _ := procGetSystemMetrics.Call(1)
+	x, y := at.pixel(int32(width), int32(height))
+	info := touchInfo{kind: pointerTouch, flags: touchFlags[phase], pixel: point{x, y}, touchMask: contactArea}
+	info.contact = rect{x - contactRadius, y - contactRadius, x + contactRadius, y + contactRadius}
+	ok, _, _ := procInjectTouch.Call(1, uintptr(unsafe.Pointer(&info)))
+	return ok != 0
 }
 
 func (w *windowsInjector) LEDs() byte { return byte(w.leds.Load()) }

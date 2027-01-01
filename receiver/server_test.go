@@ -152,7 +152,7 @@ func TestPhoneLearnsTheProtocolVersionFromTheHello(t *testing.T) {
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(2 * time.Second))
 	hello := make([]byte, 5)
-	if _, err := c.Read(hello); err != nil || string(hello) != "BTKB2" {
+	if _, err := c.Read(hello); err != nil || string(hello) != "BTKB3" {
 		t.Errorf("got %q %v", hello, err)
 	}
 }
