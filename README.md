@@ -54,6 +54,8 @@ After that, BTKB reconnects to the last PC when you open it. The app must stay o
 
 **Game** has big W, A, S, D, Space, Shift and Ctrl keys and eight keys you choose under **More > Change game keys**. Keys never stick, and a thumb can slide from one key to the next.
 
+**D-pad** is for games that turn the camera with right-click. The left pad walks with W, A, S and D, in eight directions. The right pad holds right-click while you touch it and keeps turning the camera towards your thumb, faster the further out you push. Set the speed under **More > Camera speed**.
+
 The row above Keys and Touchpad has shortcuts such as Alt+Tab, Copy and volume. Hide it under **More**.
 
 ## Updates

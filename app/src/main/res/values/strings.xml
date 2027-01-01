@@ -41,6 +41,7 @@
     <string name="panel_touchpad">Touchpad</string>
     <string name="panel_text">Text</string>
     <string name="panel_game">Game</string>
+    <string name="panel_pads">D-pad</string>
     <string name="more">More</string>
     <string name="shortcuts">Shortcut row</string>
     <string name="game_keys">Change game keys</string>
@@ -48,6 +49,13 @@
     <string name="game_keys_pick">Key %1$d</string>
     <string name="touchpad">Touchpad</string>
     <string name="touchpad_hint">Tap to click. Tap, then drag to hold.\nTwo fingers: scroll, or tap to right-click.</string>
+    <string name="pads">Move and camera pads</string>
+    <string name="pad_move">Move (W A S D)</string>
+    <string name="pad_camera">Camera (holds right-click)</string>
+    <string name="camera_speed">Camera speed</string>
+    <string name="speed_slow">Slow</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_fast">Fast</string>
     <string name="mouse_left">Left</string>
     <string name="mouse_middle">Middle</string>
     <string name="mouse_right">Right</string>

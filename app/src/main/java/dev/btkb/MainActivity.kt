@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -47,6 +48,7 @@ class MainActivity : Activity() {
     private lateinit var moreButton: Button
     private lateinit var shortcutRow: View
     private lateinit var touchpadView: TouchpadView
+    private lateinit var padsView: PadsView
     private lateinit var textPanel: TextPanel
     private lateinit var tabs: Map<Panel, Button>
     private lateinit var wifi: WifiKeyboard
@@ -63,6 +65,7 @@ class MainActivity : Activity() {
         TOUCHPAD(R.string.panel_touchpad),
         TEXT(R.string.panel_text),
         GAME(R.string.panel_game),
+        PADS(R.string.panel_pads),
     }
 
     private class Shortcut(val label: Int, val action: () -> Unit)
@@ -158,6 +161,7 @@ class MainActivity : Activity() {
     private fun releaseAll() {
         keyboardView.releaseAll()
         touchpadView.releaseAll()
+        padsView.releaseAll()
     }
 
     private fun show(next: Panel) {
@@ -175,6 +179,8 @@ class MainActivity : Activity() {
         keyboardView.visibility = visibleIf(game || next == Panel.KEYS)
         touchpadView.visibility = visibleIf(next == Panel.TOUCHPAD)
         textPanel.visibility = visibleIf(next == Panel.TEXT)
+        padsView.visibility = visibleIf(next == Panel.PADS)
+        padsView.cameraSpeed = cameraSpeed()
         // Text needs the height, and games must not have Alt+F4 within reach.
         shortcutRow.visibility =
             visibleIf(prefs.getBoolean(SHORTCUTS, true) && (next == Panel.KEYS || next == Panel.TOUCHPAD))
@@ -184,6 +190,22 @@ class MainActivity : Activity() {
     private fun visibleIf(condition: Boolean) = if (condition) View.VISIBLE else View.GONE
 
     private fun gameSlots() = GameLayout.parse(prefs.getString(GAME_KEYS, null))
+
+    private fun cameraSpeed() =
+        CameraSpeed.entries.find { it.name == prefs.getString(CAMERA_SPEED, null) } ?: CameraSpeed.NORMAL
+
+    private fun chooseCameraSpeed() {
+        val names = arrayOf(R.string.speed_slow, R.string.speed_normal, R.string.speed_fast).map(::getString)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.camera_speed)
+            .setSingleChoiceItems(names.toTypedArray(), cameraSpeed().ordinal) { dialog, i ->
+                prefs.edit().putString(CAMERA_SPEED, CameraSpeed.entries[i].name).apply()
+                padsView.cameraSpeed = cameraSpeed()
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
 
     private fun sendText(text: String): Boolean {
         val link = link
@@ -217,6 +239,7 @@ class MainActivity : Activity() {
             add(getString(R.string.sticky), prefs.getBoolean(STICKY, true)) { toggle(STICKY) }
             add(getString(R.string.shortcuts), prefs.getBoolean(SHORTCUTS, true)) { toggle(SHORTCUTS) }
             add(getString(R.string.game_keys)) { chooseGameSlot() }
+            add(getString(R.string.camera_speed)) { chooseCameraSpeed() }
             add(getString(R.string.update_check, BuildConfig.VERSION_NAME)) { updater.checkNow() }
             show()
         }
@@ -408,10 +431,13 @@ class MainActivity : Activity() {
         val side = dp(12)
         keyboardView = KeyboardView(this) { link?.sendKeys(it) }
         touchpadView = TouchpadView(this) { link?.sendMouse(it) }
+        padsView = PadsView(this, { link?.sendKeys(it) }, { link?.sendMouse(it) })
         textPanel = TextPanel(this, ::sendText)
         statusText = TextView(this).apply {
-            textSize = 14f
-            maxLines = 2
+            gravity = Gravity.CENTER_VERTICAL
+            maxLines = 3
+            // Long messages share the bar with the tabs, so they shrink instead of being cut off.
+            setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         connectButton = barButton(R.string.connect) { connect() }
@@ -425,7 +451,7 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(side, 0, 0, 0)
-            addView(statusText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(statusText, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             (listOf(connectButton) + tabs.values + moreButton).forEach {
                 addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             }
@@ -434,6 +460,7 @@ class MainActivity : Activity() {
         val panels = FrameLayout(this).apply {
             addView(keyboardView)
             addView(touchpadView)
+            addView(padsView)
             addView(textPanel)
         }
         return LinearLayout(this).apply {
@@ -541,6 +568,7 @@ class MainActivity : Activity() {
         const val PANEL = "panel"
         const val SHORTCUTS = "shortcuts"
         const val GAME_KEYS = "game_keys"
+        const val CAMERA_SPEED = "camera_speed"
 
         // Modifier bits of a HID keyboard report.
         const val CTRL = 1
