@@ -84,15 +84,24 @@ func TestWindowsShowsTheGameWhilePicking(t *testing.T) {
 	out := &windowsInjector{}
 	w, _, _ := procGetSystemMetrics.Call(screenWidth)
 	h, _, _ := procGetSystemMetrics.Call(screenHeight)
+	look := func() (middle, aside uint32) {
+		dc, _, _ := procGetDC.Call(0)
+		defer procReleaseDC.Call(0, dc)
+		getPixel := gdi32.NewProc("GetPixel")
+		m, _, _ := getPixel.Call(dc, w/2, h/2)
+		a, _, _ := getPixel.Call(dc, w/2+h/10, h/2)
+		return uint32(m), uint32(a)
+	}
 	out.ShowRing(touchPoint{x: 0.5, y: 0.5}, 0.2)
+	time.Sleep(700 * time.Millisecond)
+	before, asideBefore := look()
 	out.StartPick(func(x, y float64) {})
-	time.Sleep(time.Second)
-	dc, _, _ := procGetDC.Call(0)
-	color, _, _ := gdi32.NewProc("GetPixel").Call(dc, w/2, h/2)
-	procReleaseDC.Call(0, dc)
+	time.Sleep(700 * time.Millisecond)
+	during, asideDuring := look()
 	out.StopPick()
 	out.HideRing()
-	if red := color & 0xFF; red < 130 || red > 200 {
-		t.Errorf("white shines through as %06x", color)
+	t.Logf("ring %06x, then %06x; next to it %06x, then %06x", before, during, asideBefore, asideDuring)
+	if red := during & 0xFF; before != 0xFFFFFF || red < 130 || red > 200 {
+		t.Error("the game does not shine through")
 	}
 }
