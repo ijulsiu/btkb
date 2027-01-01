@@ -1,0 +1,99 @@
+package dev.btkb
+
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.security.GeneralSecurityException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * One connection to the PC receiver. Use a new instance for each connection.
+ * [onEvent] runs on a background thread. Nothing is reported after [close].
+ */
+class WifiClient(
+    private val heartbeatMs: Long = 2000,
+    private val timeoutMs: Int = 6000,
+    private val onEvent: (Event) -> Unit,
+) {
+    sealed interface Event {
+        data object Connected : Event
+        data class Leds(val capsLock: Boolean) : Event
+        data object WrongCode : Event
+        data object Lost : Event
+    }
+
+    private val socket = Socket()
+    private val writer = Executors.newSingleThreadScheduledExecutor()
+
+    // Touched only on the writer thread.
+    private var tx: FrameCipher? = null
+    private var last = ByteArray(8)
+
+    @Volatile private var closed = false
+
+    fun connect(address: String, code: String, port: Int = WifiProtocol.PORT) {
+        thread(name = "btkb-wifi", isDaemon = true) {
+            val end = try {
+                run(address, code, port)
+                Event.Lost
+            } catch (e: GeneralSecurityException) {
+                Event.WrongCode
+            } catch (e: IOException) {
+                Event.Lost
+            }
+            if (!closed) onEvent(end)
+            close()
+        }
+    }
+
+    @Synchronized fun send(report: ByteArray) {
+        if (!closed) writer.execute { write(report) }
+    }
+
+    @Synchronized fun close() {
+        if (closed) return
+        closed = true
+        // Let queued reports out first, so a final key release is not lost.
+        writer.execute { socket.close() }
+        writer.shutdown()
+    }
+
+    private fun run(address: String, code: String, port: Int) {
+        socket.tcpNoDelay = true
+        socket.soTimeout = timeoutMs
+        socket.connect(InetSocketAddress(address, port), timeoutMs)
+        val input = socket.getInputStream()
+        val (ours, theirs) = WifiProtocol.exchangeHello(input, socket.getOutputStream())
+        val key = WifiProtocol.codeKey(code)
+        val rx = FrameCipher(key, "s2c", ours, theirs)
+        var leds = rx.read(input) // fails here when the code is wrong
+        startWriter(FrameCipher(key, "c2s", ours, theirs))
+        report(Event.Connected)
+        while (true) {
+            report(Event.Leds(HidReport.capsLock(leds)))
+            leds = rx.read(input)
+        }
+    }
+
+    private fun report(event: Event) {
+        if (!closed) onEvent(event)
+    }
+
+    @Synchronized private fun startWriter(cipher: FrameCipher) {
+        if (closed) return
+        writer.execute { tx = cipher }
+        writer.scheduleWithFixedDelay({ write(last) }, 0, heartbeatMs, TimeUnit.MILLISECONDS)
+    }
+
+    private fun write(report: ByteArray) {
+        val cipher = tx ?: return
+        last = report
+        try {
+            cipher.write(socket.getOutputStream(), report)
+        } catch (e: IOException) {
+            socket.close() // the reader thread notices and reports it
+        }
+    }
+}

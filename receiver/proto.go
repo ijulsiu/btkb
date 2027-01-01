@@ -1,0 +1,130 @@
+package main
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"io"
+	"net"
+	"strings"
+)
+
+// Wire format, all over one TCP connection:
+//
+//	hello:  magic + 16 random bytes, sent by both sides
+//	frames: 1 length byte + AES-256-GCM ciphertext, nonce = frame counter
+//
+// Keys come from the pairing code and both random values, so frames cannot be
+// replayed in another connection. The code carries 80 random bits, which is too
+// many to guess offline from captured traffic.
+const (
+	port         = 47800
+	nonceSize    = 16
+	codeAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+)
+
+var magic = []byte("BTKB1")
+
+// normalizeCode accepts lower case, any separators, and O, I, L typed for 0, 1, 1.
+func normalizeCode(code string) string {
+	code = strings.NewReplacer("O", "0", "I", "1", "L", "1").Replace(strings.ToUpper(code))
+	return strings.Map(func(r rune) rune {
+		if strings.ContainsRune(codeAlphabet, r) {
+			return r
+		}
+		return -1
+	}, code)
+}
+
+func codeKey(code string) [32]byte {
+	return sha256.Sum256([]byte("btkb-v1" + normalizeCode(code)))
+}
+
+func newCode() string {
+	raw := make([]byte, 16)
+	rand.Read(raw)
+	var b strings.Builder
+	for i, v := range raw {
+		if i > 0 && i%4 == 0 {
+			b.WriteByte('-')
+		}
+		b.WriteByte(codeAlphabet[v%32])
+	}
+	return b.String()
+}
+
+// frameCipher protects one direction of one connection. Not safe for concurrent use.
+type frameCipher struct {
+	aead    cipher.AEAD
+	counter uint64
+}
+
+func newCipher(key [32]byte, direction string, clientNonce, serverNonce []byte) *frameCipher {
+	mac := hmac.New(sha256.New, key[:])
+	mac.Write([]byte(direction))
+	mac.Write(clientNonce)
+	mac.Write(serverNonce)
+	block, err := aes.NewCipher(mac.Sum(nil))
+	if err != nil {
+		panic(err)
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		panic(err)
+	}
+	return &frameCipher{aead: aead}
+}
+
+func (c *frameCipher) nextNonce() []byte {
+	n := make([]byte, 12)
+	binary.BigEndian.PutUint64(n[4:], c.counter)
+	c.counter++
+	return n
+}
+
+func (c *frameCipher) write(w io.Writer, plain []byte) error {
+	frame := []byte{byte(len(plain) + c.aead.Overhead())}
+	_, err := w.Write(c.aead.Seal(frame, c.nextNonce(), plain, nil))
+	return err
+}
+
+func (c *frameCipher) read(r io.Reader) ([]byte, error) {
+	var size [1]byte
+	if _, err := io.ReadFull(r, size[:]); err != nil {
+		return nil, err
+	}
+	sealed := make([]byte, size[0])
+	if _, err := io.ReadFull(r, sealed); err != nil {
+		return nil, err
+	}
+	return c.aead.Open(nil, c.nextNonce(), sealed, nil)
+}
+
+// exchangeHello sends our random value and returns both.
+func exchangeHello(c net.Conn) (ours, theirs []byte, err error) {
+	ours = make([]byte, nonceSize)
+	rand.Read(ours)
+	if _, err = c.Write(append(append([]byte{}, magic...), ours...)); err != nil {
+		return nil, nil, err
+	}
+	hello := make([]byte, len(magic)+nonceSize)
+	if _, err = io.ReadFull(c, hello); err != nil {
+		return nil, nil, err
+	}
+	if string(hello[:len(magic)]) != string(magic) {
+		return nil, nil, errors.New("not a BTKB phone")
+	}
+	return ours, hello[len(magic):], nil
+}
+
+func serverHandshake(c net.Conn, key [32]byte) (tx, rx *frameCipher, err error) {
+	server, client, err := exchangeHello(c)
+	if err != nil {
+		return nil, nil, err
+	}
+	return newCipher(key, "s2c", client, server), newCipher(key, "c2s", client, server), nil
+}

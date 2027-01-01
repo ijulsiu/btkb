@@ -9,7 +9,7 @@
     <string name="status_permission">Bluetooth permission is missing. Tap Pair to allow it.</string>
     <string name="status_bluetooth_off">Bluetooth is off. Tap Pair to turn it on.</string>
     <string name="status_starting">Starting Bluetooth keyboard</string>
-    <string name="status_unsupported">This phone cannot act as a Bluetooth keyboard.</string>
+    <string name="status_unsupported">This phone cannot act as a Bluetooth keyboard. Use Wi-Fi instead.</string>
     <string name="status_blocked">The phone refused keyboard mode. Close other Bluetooth keyboard apps, then reopen this one.</string>
     <string name="status_ready">Not connected. Pair a new PC, or connect to a paired one.</string>
     <string name="status_connecting">Connecting to %1$s</string>
@@ -19,4 +19,20 @@
     <string name="pair_visible">Make phone visible</string>
     <string name="connect_title">Connect to</string>
     <string name="cancel">Cancel</string>
+
+    <string name="use_wifi">Use Wi-Fi</string>
+    <string name="use_bluetooth">Use Bluetooth</string>
+    <string name="status_wifi_new">Open btkb-receiver on your PC, then tap Pair.</string>
+    <string name="status_wifi_ready">Not connected. Tap Connect for %1$s.</string>
+    <string name="status_wifi_unreachable">Cannot reach %1$s. Open btkb-receiver there and use the same Wi-Fi on both.</string>
+    <string name="status_wifi_wrong_code">Wrong code. Tap Pair and enter the code shown on the PC.</string>
+    <string name="wifi_title">Pair over Wi-Fi</string>
+    <string name="wifi_steps">Open btkb-receiver on your PC. It shows a code and an address.</string>
+    <string name="wifi_searching">Looking for your PC</string>
+    <string name="wifi_found">Found %1$s</string>
+    <string name="wifi_not_found">No PC found. Type the address it shows.</string>
+    <string name="wifi_address">Address, for example 192.168.1.20</string>
+    <string name="wifi_code">Code, 16 letters and digits</string>
+    <string name="wifi_address_missing">Enter the address shown on the PC</string>
+    <string name="wifi_code_invalid">The code has 16 letters and digits</string>
 </resources>

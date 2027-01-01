@@ -80,8 +80,7 @@ class KeyState {
         return listOf(report())
     }
 
-    /** Current state, for hosts that ask with GET_REPORT. */
-    fun report() = HidReport.build(held or applied, keys)
+    private fun report() = HidReport.build(held or applied, keys)
 
     private fun isModifier(usage: Int) = usage in 0xE0..0xE7
     private fun bit(usage: Int) = 1 shl (usage - 0xE0)

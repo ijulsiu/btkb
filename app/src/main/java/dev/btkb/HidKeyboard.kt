@@ -1,10 +1,10 @@
 package dev.btkb
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
-import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
 
@@ -12,26 +12,24 @@ import android.content.Context
 @SuppressLint("MissingPermission") // MainActivity calls in only after the permissions are granted.
 class HidKeyboard(
     private val context: Context,
-    private val currentReport: () -> ByteArray,
+    private val adapter: BluetoothAdapter,
     private val onChange: () -> Unit,
-) {
-    enum class Status { STARTING, UNSUPPORTED, BLOCKED, READY, CONNECTING, CONNECTED }
-
-    var status = Status.STARTING
+) : KeyboardLink {
+    override var status = Status.STARTING
         private set
-    var host: BluetoothDevice? = null
-        private set
-    var capsLock = false
+    override val hostName get() = host?.let { it.name ?: it.address }
+    override var capsLock = false
         private set
 
-    private val adapter = context.getSystemService(BluetoothManager::class.java).adapter
+    private var host: BluetoothDevice? = null
+    private var lastReport = ByteArray(8)
     private val prefs = context.getSharedPreferences("btkb", Context.MODE_PRIVATE)
     private var hid: BluetoothHidDevice? = null
     private var binding = false
     private var registered = false
 
     /** Safe to call repeatedly. Android drops the registration while the app is in the background. */
-    fun start() {
+    override fun start() {
         if (hid != null) {
             register()
         } else if (!binding) {
@@ -40,7 +38,7 @@ class HidKeyboard(
         }
     }
 
-    fun stop() {
+    override fun stop() {
         val proxy = hid ?: return
         host?.let { proxy.disconnect(it) }
         proxy.unregisterApp()
@@ -48,6 +46,8 @@ class HidKeyboard(
         hid = null
         binding = false
         registered = false
+        status = Status.STARTING
+        host = null
     }
 
     fun pairedDevices(): List<BluetoothDevice> = adapter.bondedDevices.orEmpty().sortedBy { it.name.orEmpty() }
@@ -56,11 +56,12 @@ class HidKeyboard(
         if (hid?.connect(device) == true) update(Status.CONNECTING, device)
     }
 
-    fun disconnect() {
+    override fun disconnect() {
         host?.let { hid?.disconnect(it) }
     }
 
-    fun send(report: ByteArray) {
+    override fun send(report: ByteArray) {
+        lastReport = report
         if (status == Status.CONNECTED) hid?.sendReport(host, HidReport.ID, report)
     }
 
@@ -120,7 +121,7 @@ class HidKeyboard(
 
         override fun onGetReport(device: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
             if (type == BluetoothHidDevice.REPORT_TYPE_INPUT) {
-                hid?.replyReport(device, type, id, currentReport())
+                hid?.replyReport(device, type, id, lastReport)
             } else {
                 hid?.reportError(device, BluetoothHidDevice.ERROR_RSP_UNSUPPORTED_REQ)
             }

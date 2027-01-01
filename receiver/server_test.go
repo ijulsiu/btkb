@@ -1,0 +1,126 @@
+package main
+
+import (
+	"net"
+	"testing"
+	"time"
+)
+
+const testCode = "0123-4567-89AB-CDEF"
+
+func startServer(t *testing.T, r *recorder) *server {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newServer(l, testCode, newTypist(r), r)
+	s.timeout = 300 * time.Millisecond
+	go s.serve()
+	t.Cleanup(func() { l.Close() })
+	return s
+}
+
+func clientHandshake(c net.Conn, code string) (tx, rx *frameCipher, err error) {
+	client, server, err := exchangeHello(c)
+	if err != nil {
+		return nil, nil, err
+	}
+	key := codeKey(code)
+	return newCipher(key, "c2s", client, server), newCipher(key, "s2c", client, server), nil
+}
+
+func dial(t *testing.T, s *server, code string) (net.Conn, *frameCipher, *frameCipher) {
+	t.Helper()
+	c, err := net.Dial("tcp", s.listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	tx, rx, err := clientHandshake(c, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, tx, rx
+}
+
+func waitFor(t *testing.T, r *recorder, want ...string) {
+	t.Helper()
+	var got []string
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		got = append(got, r.take()...)
+		if len(got) >= len(want) {
+			break
+		}
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v want %v", got, want)
+		}
+	}
+}
+
+func TestReportsReachTheTypist(t *testing.T) {
+	r := &recorder{}
+	c, tx, rx := dial(t, startServer(t, r), testCode)
+	if led, err := rx.read(c); err != nil || len(led) != 1 {
+		t.Fatalf("no LED greeting: %v %v", led, err)
+	}
+	tx.write(c, report(0, 0x04))
+	tx.write(c, report(0))
+	waitFor(t, r, "+1E", "-1E")
+}
+
+func TestDroppedConnectionReleasesKeys(t *testing.T) {
+	r := &recorder{}
+	c, tx, _ := dial(t, startServer(t, r), testCode)
+	tx.write(c, report(0, 0x04))
+	waitFor(t, r, "+1E")
+	c.Close()
+	waitFor(t, r, "-1E")
+}
+
+func TestSilentPhoneReleasesKeys(t *testing.T) {
+	r := &recorder{}
+	c, tx, _ := dial(t, startServer(t, r), testCode)
+	tx.write(c, report(0, 0x04))
+	waitFor(t, r, "+1E")
+	waitFor(t, r, "-1E")
+}
+
+func TestWrongCodeCannotType(t *testing.T) {
+	r := &recorder{}
+	c, tx, rx := dial(t, startServer(t, r), "ZZZZ-ZZZZ-ZZZZ-ZZZZ")
+	if _, err := rx.read(c); err == nil {
+		t.Error("phone must notice the wrong code")
+	}
+	tx.write(c, report(0, 0x04))
+	time.Sleep(100 * time.Millisecond)
+	expect(t, r)
+}
+
+func TestUnauthenticatedConnectionDoesNotDropTheActivePhone(t *testing.T) {
+	r := &recorder{}
+	s := startServer(t, r)
+	c, tx, _ := dial(t, s, testCode)
+	tx.write(c, report(0))
+	_, bad, _ := dial(t, s, "ZZZZ-ZZZZ-ZZZZ-ZZZZ")
+	_ = bad
+	tx.write(c, report(0, 0x04))
+	waitFor(t, r, "+1E")
+}
+
+func TestNewPhoneReplacesTheOldOne(t *testing.T) {
+	r := &recorder{}
+	s := startServer(t, r)
+	c1, tx1, _ := dial(t, s, testCode)
+	tx1.write(c1, report(0, 0x04))
+	waitFor(t, r, "+1E")
+	c2, tx2, _ := dial(t, s, testCode)
+	tx2.write(c2, report(0, 0x05))
+	waitFor(t, r, "-1E", "+30")
+}

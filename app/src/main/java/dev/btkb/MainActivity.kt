@@ -15,6 +15,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -22,19 +23,31 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import kotlin.concurrent.thread
 
 @SuppressLint("MissingPermission") // Every Bluetooth call sits behind hasPermissions().
 class MainActivity : Activity() {
     private lateinit var keyboardView: KeyboardView
     private lateinit var statusText: TextView
+    private lateinit var modeButton: Button
+    private lateinit var pairButton: Button
     private lateinit var connectButton: Button
-    private lateinit var hid: HidKeyboard
+    private lateinit var wifi: WifiKeyboard
+
+    /** Null when the phone has no Bluetooth. */
+    private var hid: HidKeyboard? = null
+    private var useWifi = false
+    private val link: KeyboardLink? get() = if (useWifi) wifi else hid
 
     private val adapter: BluetoothAdapter? by lazy { getSystemService(BluetoothManager::class.java)?.adapter }
+    private val prefs by lazy { getSharedPreferences("btkb", MODE_PRIVATE) }
 
     private val permissions =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -44,27 +57,28 @@ class MainActivity : Activity() {
         }
 
     private val bluetoothReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = startIfReady()
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!useWifi) startLink()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        useWifi = prefs.getBoolean(USE_WIFI, false)
         setContentView(buildLayout())
         hideSystemBars()
-        if (adapter == null) {
-            statusText.setText(R.string.status_unsupported)
-            connectButton.isEnabled = false
-            return
-        }
-        hid = HidKeyboard(this, { keyboardView.state.report() }, ::render)
+        wifi = WifiKeyboard(this) { if (useWifi) render() }
+        hid = adapter?.let { HidKeyboard(this, it) { if (!useWifi) render() } }
         registerReceiver(bluetoothReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
-        if (savedInstanceState == null && !hasPermissions()) requestPermissions(permissions, REQUEST_ON_LAUNCH)
+        if (savedInstanceState == null && !useWifi && hid != null && !hasPermissions()) {
+            requestPermissions(permissions, REQUEST_ON_LAUNCH)
+        }
     }
 
     override fun onStart() {
         super.onStart()
-        startIfReady()
+        startLink()
     }
 
     override fun onStop() {
@@ -73,10 +87,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (::hid.isInitialized) {
-            unregisterReceiver(bluetoothReceiver)
-            if (hasPermissions()) hid.stop()
-        }
+        unregisterReceiver(bluetoothReceiver)
+        stopLink()
         super.onDestroy()
     }
 
@@ -87,7 +99,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         if (hasPermissions()) {
-            startIfReady()
+            startLink()
         } else if (requestCode == REQUEST_ON_TAP && permissions.none { shouldShowRequestPermissionRationale(it) }) {
             // Android no longer shows the prompt after repeated refusals.
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
@@ -97,30 +109,42 @@ class MainActivity : Activity() {
     private fun hasPermissions() =
         permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
-    private fun startIfReady() {
-        if (!::hid.isInitialized) return
-        if (hasPermissions() && adapter?.isEnabled == true) hid.start()
+    private fun bluetoothReady() = hasPermissions() && adapter?.isEnabled == true
+
+    private fun startLink() {
+        if (useWifi || bluetoothReady()) link?.start()
         render()
+    }
+
+    private fun stopLink() {
+        if (useWifi || hasPermissions()) link?.stop()
+    }
+
+    private fun switchMode() {
+        keyboardView.releaseAll()
+        stopLink()
+        useWifi = !useWifi
+        prefs.edit().putBoolean(USE_WIFI, useWifi).apply()
+        startLink()
     }
 
     /** Asks for whatever is missing. Returns true when Bluetooth can be used now. */
     private fun ensureBluetooth(): Boolean {
-        if (!::hid.isInitialized) return false
         if (!hasPermissions()) {
             requestPermissions(permissions, REQUEST_ON_TAP)
-            return false
-        }
-        if (adapter?.isEnabled != true) {
+        } else if (adapter?.isEnabled != true) {
             startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-            return false
+        } else {
+            return true
         }
-        return hid.status in listOf(
-            HidKeyboard.Status.READY, HidKeyboard.Status.CONNECTING, HidKeyboard.Status.CONNECTED,
-        )
+        return false
     }
 
     private fun pair() {
-        if (!ensureBluetooth()) return
+        if (useWifi) pairWifi() else if (ensureBluetooth()) pairBluetooth()
+    }
+
+    private fun pairBluetooth() {
         AlertDialog.Builder(this)
             .setTitle(R.string.pair_title)
             .setMessage(getString(R.string.pair_steps, adapter?.name ?: Build.MODEL))
@@ -134,15 +158,73 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun connectOrDisconnect() {
-        if (!ensureBluetooth()) return
-        if (hid.status != HidKeyboard.Status.READY) {
-            hid.disconnect()
-            return
+    private fun pairWifi() {
+        val space = (20 * resources.displayMetrics.density).toInt()
+        val search = TextView(this).apply { setText(R.string.wifi_searching) }
+        val address = dialogField(R.string.wifi_address, InputType.TYPE_TEXT_VARIATION_URI)
+        val code = dialogField(R.string.wifi_code, InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(space, space / 2, space, 0)
+            addView(TextView(context).apply { setText(R.string.wifi_steps) })
+            addView(search)
+            addView(address)
+            addView(code)
         }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.wifi_title)
+            .setView(ScrollView(this).apply { addView(form) })
+            .setPositiveButton(R.string.connect, null)
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+        var found: WifiDiscovery.Pc? = null
+        // Set here, not in the builder, so that a typing mistake keeps the dialog open.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val typedAddress = address.text.toString().trim()
+            val typedCode = code.text.toString()
+            if (typedAddress.isEmpty()) {
+                address.error = getString(R.string.wifi_address_missing)
+            } else if (!WifiProtocol.isCode(typedCode)) {
+                code.error = getString(R.string.wifi_code_invalid)
+            } else {
+                wifi.pair(typedAddress, typedCode, found?.takeIf { it.address == typedAddress }?.name)
+                dialog.dismiss()
+            }
+        }
+        thread {
+            val pc = WifiDiscovery.find(name = null)
+            runOnUiThread {
+                found = pc
+                search.text = if (pc == null) getString(R.string.wifi_not_found) else getString(R.string.wifi_found, pc.name)
+                if (pc != null && address.text.isEmpty()) {
+                    address.setText(pc.address)
+                    code.requestFocus()
+                }
+            }
+        }
+    }
+
+    private fun dialogField(hintText: Int, type: Int) = EditText(this).apply {
+        setHint(hintText)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or type
+        imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        isSingleLine = true
+    }
+
+    private fun connectOrDisconnect() {
+        val status = link?.status
+        when {
+            status == Status.CONNECTING || status == Status.CONNECTED -> link?.disconnect()
+            useWifi -> if (wifi.isPaired) wifi.connect() else pairWifi()
+            ensureBluetooth() -> chooseBluetoothPc()
+        }
+    }
+
+    private fun chooseBluetoothPc() {
+        val hid = hid ?: return
         val devices = hid.pairedDevices()
         if (devices.isEmpty()) {
-            pair()
+            pairBluetooth()
             return
         }
         AlertDialog.Builder(this)
@@ -153,47 +235,65 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
-        val name = if (hasPermissions()) hid.host?.let { it.name ?: it.address } else null
-        statusText.text = when {
-            !hasPermissions() -> getString(R.string.status_permission)
-            adapter?.isEnabled != true -> getString(R.string.status_bluetooth_off)
-            else -> when (hid.status) {
-                HidKeyboard.Status.STARTING -> getString(R.string.status_starting)
-                HidKeyboard.Status.UNSUPPORTED -> getString(R.string.status_unsupported)
-                HidKeyboard.Status.BLOCKED -> getString(R.string.status_blocked)
-                HidKeyboard.Status.READY -> getString(R.string.status_ready)
-                HidKeyboard.Status.CONNECTING -> getString(R.string.status_connecting, name)
-                HidKeyboard.Status.CONNECTED -> getString(R.string.status_connected, name)
-            }
-        }
-        val linked = hid.status == HidKeyboard.Status.CONNECTING || hid.status == HidKeyboard.Status.CONNECTED
+        val status = link?.status
+        statusText.text = if (useWifi) wifiStatus() else bluetoothStatus()
+        modeButton.setText(if (useWifi) R.string.use_bluetooth else R.string.use_wifi)
+        val linked = status == Status.CONNECTING || status == Status.CONNECTED
         connectButton.setText(if (linked) R.string.disconnect else R.string.connect)
-        keyboardView.capsLock = hid.capsLock
+        val usable = useWifi || hid != null &&
+            (!bluetoothReady() || status != Status.STARTING && status != Status.UNSUPPORTED && status != Status.BLOCKED)
+        pairButton.isEnabled = usable
+        connectButton.isEnabled = usable
+        keyboardView.capsLock = link?.capsLock == true
+    }
+
+    private fun wifiStatus(): String {
+        val pc = wifi.hostName
+        return when (wifi.status) {
+            Status.CONNECTING -> getString(R.string.status_connecting, pc)
+            Status.CONNECTED -> getString(R.string.status_connected, pc)
+            Status.UNREACHABLE -> getString(R.string.status_wifi_unreachable, pc)
+            Status.WRONG_CODE -> getString(R.string.status_wifi_wrong_code)
+            else -> if (wifi.isPaired) getString(R.string.status_wifi_ready, pc) else getString(R.string.status_wifi_new)
+        }
+    }
+
+    private fun bluetoothStatus(): String {
+        val hid = hid ?: return getString(R.string.status_unsupported)
+        if (!hasPermissions()) return getString(R.string.status_permission)
+        if (adapter?.isEnabled != true) return getString(R.string.status_bluetooth_off)
+        return when (hid.status) {
+            Status.STARTING -> getString(R.string.status_starting)
+            Status.UNSUPPORTED -> getString(R.string.status_unsupported)
+            Status.BLOCKED -> getString(R.string.status_blocked)
+            Status.CONNECTING -> getString(R.string.status_connecting, hid.hostName)
+            Status.CONNECTED -> getString(R.string.status_connected, hid.hostName)
+            else -> getString(R.string.status_ready)
+        }
     }
 
     private fun buildLayout(): View {
         val density = resources.displayMetrics.density
         val barHeight = (48 * density).toInt()
         val side = (12 * density).toInt()
-        val prefs = getSharedPreferences("btkb", MODE_PRIVATE)
 
-        keyboardView = KeyboardView(this).apply { send = { if (::hid.isInitialized) hid.send(it) } }
-        keyboardView.state.sticky = prefs.getBoolean(STICKY, true)
+        keyboardView = KeyboardView(this) { link?.send(it) }
+        keyboardView.sticky = prefs.getBoolean(STICKY, true)
 
         statusText = TextView(this).apply {
             textSize = 14f
             maxLines = 2
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        val pairButton = barButton(R.string.pair) { pair() }
+        modeButton = barButton(R.string.use_wifi) { switchMode() }
+        pairButton = barButton(R.string.pair) { pair() }
         connectButton = barButton(R.string.connect) { connectOrDisconnect() }
         val stickySwitch = Switch(this).apply {
             setText(R.string.sticky)
             switchPadding = side / 2
-            isChecked = keyboardView.state.sticky
+            isChecked = keyboardView.sticky
             setOnCheckedChangeListener { _, on ->
-                keyboardView.state.sticky = on
-                keyboardView.invalidate()
+                keyboardView.sticky = on
                 prefs.edit().putBoolean(STICKY, on).apply()
             }
         }
@@ -201,6 +301,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(side, 0, side, 0)
             addView(statusText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(modeButton, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             addView(pairButton, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             addView(connectButton, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             addView(stickySwitch, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
@@ -246,5 +347,6 @@ class MainActivity : Activity() {
         const val REQUEST_ON_TAP = 2
         const val VISIBLE_SECONDS = 120
         const val STICKY = "sticky"
+        const val USE_WIFI = "use_wifi"
     }
 }
