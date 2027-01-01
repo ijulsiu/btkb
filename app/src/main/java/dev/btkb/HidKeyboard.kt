@@ -7,6 +7,8 @@ import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 
 /** Registers the phone as a Bluetooth HID keyboard. All callbacks run on the main thread. */
 @SuppressLint("MissingPermission") // MainActivity calls in only after the permissions are granted.
@@ -25,29 +27,41 @@ class HidKeyboard(
     private var lastReport = ByteArray(8)
     private val prefs = context.getSharedPreferences("btkb", Context.MODE_PRIVATE)
     private var hid: BluetoothHidDevice? = null
-    private var binding = false
+    private val main = Handler(Looper.getMainLooper())
+
+    /** True between [start] and [stop]. */
+    private var wanted = false
+
+    /** True once the proxy was requested. Android reconnects it by itself after Bluetooth restarts. */
+    private var bound = false
     private var registered = false
 
     /** Safe to call repeatedly. Android drops the registration while the app is in the background. */
     override fun start() {
+        wanted = true
         if (hid != null) {
             register()
-        } else if (!binding) {
-            binding = adapter.getProfileProxy(context, serviceListener, BluetoothProfile.HID_DEVICE)
-            if (!binding) update(Status.UNSUPPORTED)
+        } else if (!bound) {
+            bound = adapter.getProfileProxy(context, serviceListener, BluetoothProfile.HID_DEVICE)
+            if (!bound) update(Status.UNSUPPORTED)
         }
     }
 
     override fun stop() {
-        val proxy = hid ?: return
+        wanted = false
+        val proxy = hid ?: return // still binding: onServiceConnected closes it
         host?.let { proxy.disconnect(it) }
         proxy.unregisterApp()
-        adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, proxy)
-        hid = null
-        binding = false
-        registered = false
+        close(proxy)
         status = Status.STARTING
         host = null
+    }
+
+    private fun close(proxy: BluetoothProfile) {
+        adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, proxy)
+        hid = null
+        bound = false
+        registered = false
     }
 
     fun pairedDevices(): List<BluetoothDevice> = adapter.bondedDevices.orEmpty().sortedBy { it.name.orEmpty() }
@@ -83,13 +97,16 @@ class HidKeyboard(
 
     private val serviceListener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+            if (!wanted) {
+                close(proxy)
+                return
+            }
             hid = proxy as BluetoothHidDevice
             register()
         }
 
         override fun onServiceDisconnected(profile: Int) {
             hid = null
-            binding = false
             registered = false
             update(Status.STARTING)
         }
@@ -100,6 +117,8 @@ class HidKeyboard(
             registered = isRegistered
             if (!isRegistered) {
                 update(Status.STARTING)
+                // This can arrive late, after the app is back on screen, so try again.
+                main.postDelayed({ if (wanted && hid != null) register() }, RETRY_MS)
                 return
             }
             update(Status.READY)
@@ -142,5 +161,6 @@ class HidKeyboard(
 
     private companion object {
         const val LAST_HOST = "last_host"
+        const val RETRY_MS = 1000L
     }
 }
