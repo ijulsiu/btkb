@@ -1,21 +1,23 @@
-# Publish a release with a new tag such as v1.2, or push such a tag.
-# This builds and tests that version, then attaches the app and the receiver.
+# Every push to main publishes its version, unless that version is already released.
+# This builds and tests it, then creates the release with the app and the receiver.
 # Needs the repository secret BTKB_KEYSTORE: the app's signing key, base64 encoded.
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
 
 permissions:
   contents: write
+
+# A second push waits, so that two runs never publish at once.
+concurrency: release
 
 jobs:
   release:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
       KEYSTORE_BASE64: ${{ secrets.BTKB_KEYSTORE }}
     steps:
       - uses: actions/checkout@v4
@@ -23,15 +25,16 @@ jobs:
       - name: Decide whether to build
         id: check
         run: |
-          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -q '^btkb[-_.0-9]*\.apk$'; then
-            echo "::notice::Release $TAG already has its files."
+          version=$(sed -n 's/^ *versionName = "\([0-9.]*\)"$/\1/p' app/build.gradle.kts)
+          [ -n "$version" ] || { echo "::error::No versionName in app/build.gradle.kts"; exit 1; }
+          released=$(gh release list --limit 200 --json tagName --jq '.[].tagName')
+          if grep -qxF "v$version" <<< "$released"; then
+            echo "::notice::Version $version is already released."
           elif [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::warning::The secret BTKB_KEYSTORE is missing, so no release was built."
+            echo "::error::The secret BTKB_KEYSTORE is missing, so version $version was not released."
+            exit 1
           else
-            grep -q "versionName = \"${TAG#v}\"" app/build.gradle.kts || {
-              echo "::error::versionName in app/build.gradle.kts does not match $TAG"
-              exit 1
-            }
+            echo "VERSION=$version" >> "$GITHUB_ENV"
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -53,7 +56,7 @@ jobs:
         run: |
           mkdir -p ../dist
           go test ./...
-          name="btkb-receiver-${TAG#v}"
+          name="btkb-receiver-$VERSION"
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o "../dist/$name.exe" .
           cd ../dist && zip "$name.zip" "$name.exe"
 
@@ -64,10 +67,9 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$BTKB_KEYSTORE"
           ./gradlew testDebugUnitTest assembleRelease
           rm "$BTKB_KEYSTORE"
-          cp app/build/outputs/apk/release/app-release.apk "dist/btkb-${TAG#v}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/btkb-$VERSION.apk"
 
       - name: Publish
         if: steps.check.outputs.build
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "BTKB ${TAG#v}" --generate-notes
-          gh release upload "$TAG" dist/*
+          gh release create "v$VERSION" dist/* --title "BTKB $VERSION" --target "$GITHUB_SHA" --generate-notes
