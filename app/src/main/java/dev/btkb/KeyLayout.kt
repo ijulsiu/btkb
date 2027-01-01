@@ -18,6 +18,15 @@ object KeyLayout {
     const val UNITS = 15f
     const val FN = -1
 
+    /** F5, 5, T, G and B: a wider gap follows these, so each hand finds its half. */
+    val leftHandEnds = setOf(0x3E, 0x22, 0x17, 0x0A, 0x05)
+
+    /** A to the apostrophe, where the fingers rest. */
+    val homeRow = setOf(0x04, 0x16, 0x07, 0x09, 0x0A, 0x0B, 0x0D, 0x0E, 0x0F, 0x33, 0x34)
+
+    /** F and J, which have a ridge on real keyboards. */
+    val marked = setOf(0x09, 0x0D)
+
     val rows: List<List<Key>> = listOf(
         listOf(Key("Esc", 0x29, 1.5f)) +
             (1..12).map { Key("F$it", 0x39 + it) } +

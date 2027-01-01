@@ -88,4 +88,19 @@ class KeyLayoutTest {
         assertEquals(slots, GameLayout.parse(GameLayout.format(slots)))
         listOf(null, "", "1,2", "x", "9999,1,2,3,4,5,6,7").forEach { assertEquals(GameLayout.DEFAULT_SLOTS, GameLayout.parse(it)) }
     }
+
+    @Test fun keyboardSplitsBetweenTheHands() {
+        val seams = KeyLayout.rows.map { row ->
+            val end = row.indexOfFirst { it.usage in KeyLayout.leftHandEnds }
+            if (end < 0) null else row.take(end + 1).sumOf { it.width.toDouble() }
+        }
+        assertEquals(listOf(6.5, 6.0, 6.5, 6.75, 7.0, null), seams)
+    }
+
+    @Test fun homeKeysAreTheRowWhereTheFingersRest() {
+        assertEquals("ASDFGHJKL;'", keys.filter { it.usage in KeyLayout.homeRow }.joinToString("") { it.label })
+        assertEquals("FJ", keys.filter { it.usage in KeyLayout.marked }.joinToString("") { it.label })
+        val game = GameLayout.rows(GameLayout.DEFAULT_SLOTS).flatten()
+        assertEquals("WASD", game.filter { it.usage in GameLayout.movement }.joinToString("") { it.label })
+    }
 }

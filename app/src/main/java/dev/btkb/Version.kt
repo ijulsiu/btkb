@@ -12,6 +12,11 @@ object Version {
         return false
     }
 
+    /** Recognizes the app among the files of a release, such as "btkb-1.2.apk". */
+    fun isApp(fileName: String) = APP.matches(fileName)
+
+    private val APP = Regex("""btkb[-_.0-9]*\.apk""")
+
     private fun parse(version: String): List<Int>? =
         version.removePrefix("v").split('.').map { it.toIntOrNull() ?: return null }
 }

@@ -57,7 +57,7 @@ class Updater(private val activity: Activity) {
         val tag = json.getString("tag_name")
         if (!Version.isNewer(tag, BuildConfig.VERSION_NAME)) return null
         val assets = json.getJSONArray("assets")
-        val apk = (0 until assets.length()).map(assets::getJSONObject).find { it.getString("name") == APK } ?: return null
+        val apk = (0 until assets.length()).map(assets::getJSONObject).find { Version.isApp(it.getString("name")) } ?: return null
         return Release(tag.removePrefix("v"), apk.getString("browser_download_url"), apk.getLong("size"))
     }
 
@@ -104,7 +104,7 @@ class Updater(private val activity: Activity) {
         val id = installer.createSession(params)
         try {
             installer.openSession(id).use { session ->
-                session.openWrite(APK, 0, release.size).use { output ->
+                session.openWrite("app", 0, release.size).use { output ->
                     open(release.url).inputStream.use { input ->
                         val buffer = ByteArray(64 * 1024)
                         var total = 0L
@@ -136,7 +136,6 @@ class Updater(private val activity: Activity) {
 
     private companion object {
         const val LATEST = "https://api.github.com/repos/ijulsiu/btkb/releases/latest"
-        const val APK = "btkb.apk"
         const val CHECKED_AT = "update_checked_at"
         const val DAY_MS = 24 * 60 * 60 * 1000L
         const val TIMEOUT_MS = 10_000

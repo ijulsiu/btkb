@@ -23,7 +23,7 @@ jobs:
       - name: Decide whether to build
         id: check
         run: |
-          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx btkb.apk; then
+          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -q '^btkb[-_.0-9]*\.apk$'; then
             echo "::notice::Release $TAG already has its files."
           elif [ -z "$KEYSTORE_BASE64" ]; then
             echo "::warning::The secret BTKB_KEYSTORE is missing, so no release was built."
@@ -53,8 +53,9 @@ jobs:
         run: |
           mkdir -p ../dist
           go test ./...
-          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../dist/btkb-receiver.exe .
-          cd ../dist && zip btkb-receiver.zip btkb-receiver.exe
+          name="btkb-receiver-${TAG#v}"
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o "../dist/$name.exe" .
+          cd ../dist && zip "$name.zip" "$name.exe"
 
       - name: Build the app
         if: steps.check.outputs.build
@@ -63,10 +64,10 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$BTKB_KEYSTORE"
           ./gradlew testDebugUnitTest assembleRelease
           rm "$BTKB_KEYSTORE"
-          cp app/build/outputs/apk/release/app-release.apk dist/btkb.apk
+          cp app/build/outputs/apk/release/app-release.apk "dist/btkb-${TAG#v}.apk"
 
       - name: Publish
         if: steps.check.outputs.build
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "BTKB ${TAG#v}" --generate-notes
-          gh release upload "$TAG" dist/btkb-receiver.exe dist/btkb-receiver.zip dist/btkb.apk
+          gh release upload "$TAG" dist/*

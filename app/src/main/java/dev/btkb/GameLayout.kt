@@ -5,6 +5,9 @@ object GameLayout {
     /** Q, E, R, F, 1, 2, 3, Tab */
     val DEFAULT_SLOTS = listOf(0x14, 0x08, 0x15, 0x09, 0x1E, 0x1F, 0x20, 0x2B)
 
+    /** W, A, S, D */
+    val movement = setOf(0x1A, 0x04, 0x16, 0x07)
+
     /** Every key that can go into a slot. */
     val choices: List<Key> = KeyLayout.rows.flatten().filter { it.usage != KeyLayout.FN }
 

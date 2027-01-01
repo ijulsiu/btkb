@@ -15,4 +15,10 @@ class VersionTest {
     @Test fun sameOlderAndBrokenVersionsAreNot() {
         listOf("v1.1", "1.1.0", "v1.0", "0.9", "", "latest", "v1.x").forEach { assertFalse(it, Version.isNewer(it, "1.1")) }
     }
+
+    @Test fun releasedAppsAreFoundByName() {
+        // Browsers and GitHub change the name of a file that was downloaded before.
+        listOf("btkb-1.2.apk", "btkb.apk", "btkb_1.apk", "btkb-1.2.1.apk").forEach { assertTrue(it, Version.isApp(it)) }
+        listOf("btkb-receiver-1.2.zip", "btkb-receiver.apk", "btkb-1.2.apk.sha256", "other.apk").forEach { assertFalse(it, Version.isApp(it)) }
+    }
 }

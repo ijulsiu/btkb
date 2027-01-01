@@ -3,7 +3,6 @@ package dev.btkb
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -29,11 +28,23 @@ class TouchpadView(context: Context, emit: (MouseReport) -> Unit) : View(context
     /** Fingers that went down on a button. All others belong to the pad. */
     private val buttonFingers = mutableMapOf<Int, Button>()
 
+    var connected = false
+        set(value) {
+            if (field != value) invalidate()
+            field = value
+        }
+
     private val density = resources.displayMetrics.density
     private val gap = 2 * density
     private val barHeight = 56 * density
     private val box = RectF()
+    private val radius = 8 * density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * density
+        color = Look.LINE
+    }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
@@ -55,17 +66,21 @@ class TouchpadView(context: Context, emit: (MouseReport) -> Unit) : View(context
 
     override fun onDraw(canvas: Canvas) {
         val padBottom = height - barHeight
-        draw(canvas, 0f, 0f, width.toFloat(), padBottom, PAD)
-        text.color = TEXT_DIM
+        draw(canvas, 0f, 0f, width.toFloat(), padBottom, Look.PAD)
+        canvas.drawRoundRect(box, radius, radius, outline)
+        text.color = Look.DIM
         val line = text.fontSpacing * 1.3f
         hint.forEachIndexed { i, row ->
             canvas.drawText(row, width / 2f, padBottom / 2 + (i - (hint.size - 1) / 2f) * line, text)
         }
-        text.color = TEXT
         var left = 0f
         for (button in buttons) {
             val right = left + width * button.weight / TOTAL_WEIGHT
-            draw(canvas, left, padBottom, right, height.toFloat(), if (button in buttonFingers.values) PRESSED else BUTTON)
+            val look = Look.key(
+                character = true, home = button.index != 2, connected, pressed = button in buttonFingers.values, locked = false,
+            )
+            draw(canvas, left, padBottom, right, height.toFloat(), look.fill ?: Look.BASE)
+            text.color = look.text
             canvas.drawText(button.label, box.centerX(), box.centerY() - (text.ascent() + text.descent()) / 2, text)
             left = right
         }
@@ -74,7 +89,7 @@ class TouchpadView(context: Context, emit: (MouseReport) -> Unit) : View(context
     private fun draw(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, color: Int) {
         box.set(left + gap, top + gap, right - gap, bottom - gap)
         fill.color = color
-        canvas.drawRoundRect(box, 5 * density, 5 * density, fill)
+        canvas.drawRoundRect(box, radius, radius, fill)
     }
 
     private fun buttonAt(x: Float, y: Float): Button? {
@@ -124,10 +139,5 @@ class TouchpadView(context: Context, emit: (MouseReport) -> Unit) : View(context
 
     private companion object {
         const val TOTAL_WEIGHT = 5f
-        val PAD = Color.parseColor("#1A1C20")
-        val BUTTON = Color.parseColor("#2F3238")
-        val PRESSED = Color.parseColor("#5A5F69")
-        val TEXT = Color.parseColor("#F2EFEA")
-        val TEXT_DIM = Color.parseColor("#A9ADB5")
     }
 }

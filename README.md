@@ -4,19 +4,19 @@ Turns an Android phone into a keyboard and touchpad for a ROG Ally X, or any oth
 
 | | Wi-Fi | Bluetooth |
 |---|---|---|
-| Needed on the PC | `btkb-receiver.exe`, running in the tray | Nothing |
+| Needed on the PC | `btkb-receiver`, running in the tray | Nothing |
 | Lock screen and admin prompts | No | Yes |
 | Accents and emoji in the Text tab | Yes | No, plain English characters only |
 | Phone support | Any phone with Android 9 or newer | Only if the maker left Bluetooth keyboard (HID device) mode on |
 
-Download `btkb.apk` and `btkb-receiver.zip` from the [newest release](https://github.com/ijulsiu/btkb/releases/latest). Use the same version of both.
+Download `btkb-<version>.apk` and `btkb-receiver-<version>.zip` from the [newest release](https://github.com/ijulsiu/btkb/releases/latest). Use the same version of both.
 
 Use a US keyboard layout in Windows. The app sends key positions, so other layouts type different symbols than the labels show.
 
 ## Pair over Wi-Fi
 
 1. Put the phone and the Ally on the same network. The phone's own hotspot works too. Windows usually treats a hotspot as a public network, so allow the receiver in the firewall for public networks.
-2. On the Ally, extract `btkb-receiver.exe` to a folder where it can stay, and open it. If Windows Firewall asks, allow it for the network type you use. It shows a code and an address, and asks whether to start with Windows.
+2. On the Ally, extract the `.exe` to a folder where it can stay, and open it. If Windows Firewall asks, allow it for the network type you use. It shows a code and an address, and asks whether to start with Windows.
 3. Open BTKB. It looks for PCs by itself and opens pairing when it finds one. Enter the code. If nothing happens, tap **Pair** and type the address too. In Bluetooth mode, choose **More > Use Wi-Fi** first.
 
 The receiver then stays in the tray, next to the clock. Click its icon to see the code again, make a new code, turn starting with Windows on or off, or exit. If you move the file later, turn **Start with Windows** off and on again.
@@ -60,7 +60,7 @@ The row above Keys and Touchpad has shortcuts such as Alt+Tab, Copy and volume. 
 
 ## Updates
 
-The app asks GitHub once a day whether there is a newer release, and when you tap **More > Check for updates**. It sends nothing about you or your PCs. Android asks before it installs, and refuses an update that is not signed with the same key. Update the receiver by hand: exit it from the tray, then replace the file.
+The app asks GitHub once a day whether there is a newer release, and when you tap **More > Check for updates**. It sends nothing about you or your PCs. Android asks before it installs, and refuses an update that is not signed with the same key. Update the receiver by hand: exit it from the tray, delete the old file and open the new one. If BTKB starts with Windows, it uses the file you opened last.
 
 ## Build
 
@@ -77,4 +77,4 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Release
 
-Raise `versionCode` and `versionName` in `app/build.gradle.kts`, then publish a release on GitHub with a new tag such as `v1.2`. GitHub Actions builds the app and the receiver and attaches them. It needs the repository secret `BTKB_KEYSTORE`, which is the signing key in base64. Without that same key, installed apps cannot be updated. Never commit the key.
+Raise `versionCode` and `versionName` in `app/build.gradle.kts`, then publish a release on GitHub with a new tag such as `v1.2`. GitHub Actions builds the app and the receiver and attaches them. It needs the repository secret `BTKB_KEYSTORE`, which is the signing key in base64. To attach files yourself, name the app `btkb-<version>.apk`: the app looks for that name. Without that same key, installed apps cannot be updated. Never commit the key.

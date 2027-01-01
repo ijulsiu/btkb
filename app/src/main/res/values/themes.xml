@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="background">#121316</color>
+    <color name="background">#101114</color>
     <color name="accent">#FFB454</color>
-    <color name="selected">#2F3238</color>
-    <color name="pressed">#5A5F69</color>
 
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>

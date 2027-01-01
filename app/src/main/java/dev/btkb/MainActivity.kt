@@ -11,21 +11,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
-import android.graphics.drawable.StateListDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -45,10 +39,10 @@ import kotlin.concurrent.thread
 @SuppressLint("MissingPermission") // Every Bluetooth call sits behind hasPermissions().
 class MainActivity : Activity() {
     private lateinit var keyboardView: KeyboardView
-    private lateinit var statusText: TextView
-    private lateinit var connectButton: Button
+    private lateinit var statusStrip: StatusStrip
     private lateinit var moreButton: Button
     private lateinit var shortcutRow: View
+    private lateinit var shortcutButtons: List<Button>
     private lateinit var touchpadView: TouchpadView
     private lateinit var padsView: PadsView
     private lateinit var textPanel: TextPanel
@@ -116,7 +110,7 @@ class MainActivity : Activity() {
                     runOnUiThread { done(pc) }
                 }
             },
-            schedule = { delay, action -> statusText.postDelayed(action, delay) },
+            schedule = { delay, action -> statusStrip.postDelayed(action, delay) },
             onChange = { if (useWifi) render() },
         )
         hid = adapter?.let { HidKeyboard(this, it) { if (!useWifi) render() } }
@@ -197,7 +191,7 @@ class MainActivity : Activity() {
         keyboardView.show(
             if (game) GameLayout.rows(gameSlots()) else KeyLayout.rows,
             sticky = !game && prefs.getBoolean(STICKY, true),
-            slides = game,
+            game = game,
         )
         keyboardView.visibility = visibleIf(game || next == Panel.KEYS)
         touchpadView.visibility = visibleIf(next == Panel.TOUCHPAD)
@@ -440,13 +434,24 @@ class MainActivity : Activity() {
 
     private fun render() {
         val status = link?.status
-        statusText.text = if (useWifi) wifiStatus() else bluetoothStatus()
-        connectButton.setText(if (needsPairing()) R.string.pair else R.string.connect)
+        val connected = status == Status.CONNECTED
         val useless = status == Status.STARTING || status == Status.UNSUPPORTED || status == Status.BLOCKED
-        connectButton.visibility = visibleIf(
-            status != Status.CONNECTING && status != Status.CONNECTED && (useWifi || hid != null && !(bluetoothReady() && useless)),
+        val canAct = status != Status.CONNECTING && !connected &&
+            (useWifi || hid != null && !(bluetoothReady() && useless))
+        statusStrip.show(
+            if (useWifi) wifiStatus() else bluetoothStatus(),
+            when {
+                connected -> StatusStrip.Tone.CONNECTED
+                status == Status.CONNECTING -> StatusStrip.Tone.WAITING
+                else -> StatusStrip.Tone.ACTION
+            },
+            if (!canAct) null else if (needsPairing()) R.string.pair else R.string.connect,
         )
         keyboardView.capsLock = link?.capsLock == true
+        keyboardView.connected = connected
+        touchpadView.connected = connected
+        padsView.connected = connected
+        shortcutButtons.forEach { it.isActivated = connected }
     }
 
     private fun wifiStatus(): String {
@@ -476,33 +481,23 @@ class MainActivity : Activity() {
     }
 
     private fun buildLayout(): View {
-        val side = dp(12)
         keyboardView = KeyboardView(this) { link?.sendKeys(it) }
         touchpadView = TouchpadView(this) { link?.sendMouse(it) }
         padsView = PadsView(this, { link?.sendKeys(it) }, { link?.sendMouse(it) })
         textPanel = TextPanel(this, ::sendText)
-        statusText = TextView(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            maxLines = 3
-            // Long messages share the bar with the tabs, so they shrink instead of being cut off.
-            setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
-        connectButton = barButton(R.string.connect) { connect() }
-        moreButton = barButton(R.string.more) { showMore() }
-        tabs = Panel.entries.associateWith { tab ->
-            barButton(tab.title) { show(tab) }.apply {
-                background = tabBackground()
-                setPadding(side, 0, side, 0)
+        statusStrip = StatusStrip(this) { connect() }
+        tabs = Panel.entries.associateWith { tab -> tabButton(tab.title, divider = false) { show(tab) } }
+        moreButton = tabButton(R.string.more, divider = true) { showMore() }
+        val tabStrip = LinearLayout(this).apply {
+            (tabs.values + moreButton).forEach { button ->
+                // Longer names get more room, and short ones stay wide enough to hit.
+                val width = button.paint.measureText(button.text.toString()) + dp(TAB_SPACE)
+                addView(button, LinearLayout.LayoutParams(0, MATCH_PARENT, width))
             }
         }
         val bar = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(side, 0, 0, 0)
-            addView(statusText, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-            (listOf(connectButton) + tabs.values + moreButton).forEach {
-                addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            }
+            addView(tabStrip, LinearLayout.LayoutParams(0, MATCH_PARENT, TABS_SHARE))
+            addView(statusStrip, LinearLayout.LayoutParams(0, MATCH_PARENT, 1 - TABS_SHARE).apply { marginStart = dp(8) })
         }
         shortcutRow = buildShortcuts()
         val panels = FrameLayout(this).apply {
@@ -514,7 +509,7 @@ class MainActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
-            addView(shortcutRow, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)))
+            addView(shortcutRow, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
             addView(panels, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             setOnApplyWindowInsetsListener { v, insets ->
                 val cutout = insets.displayCutout
@@ -541,53 +536,59 @@ class MainActivity : Activity() {
     private fun buildShortcuts(): View {
         fun keys(label: Int, modifiers: Int, usage: Int) = Shortcut(label) { keyboardView.chord(modifiers, usage) }
         fun media(label: Int, usage: Int) = Shortcut(label) { link?.sendMedia(usage) }
-        val shortcuts = listOf(
+        val windows = listOf(
             keys(R.string.shortcut_alt_tab, ALT, 0x2B),
             keys(R.string.shortcut_desktop, WIN, 0x07),
             keys(R.string.shortcut_tasks, CTRL or SHIFT, 0x29),
             keys(R.string.shortcut_close, ALT, 0x3D),
+        )
+        val clipboard = listOf(
             keys(R.string.shortcut_copy, CTRL, 0x06),
             keys(R.string.shortcut_paste, CTRL, 0x19),
+        )
+        val sound = listOf(
             media(R.string.shortcut_volume_down, 0xEA),
             media(R.string.shortcut_volume_up, 0xE9),
             media(R.string.shortcut_play, 0xCD),
         )
-        return LinearLayout(this).apply {
+        val buttons = mutableListOf<Button>()
+        fun group(shortcuts: List<Shortcut>, before: Int, after: Int) = LinearLayout(this).apply {
+            setPadding(dp(before), 0, dp(after), 0)
             for (shortcut in shortcuts) {
                 val button = barButton(shortcut.label) { shortcut.action() }.apply {
-                    setPadding(0, 0, 0, 0)
-                    minWidth = 0
-                    minimumWidth = 0
-                    isSingleLine = true
+                    background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.OFF, active = Look.QUIET)
+                    setTextColor(Style.textColors(Look.INK, Look.DIM, active = Look.TEXT))
+                    setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, TypedValue.COMPLEX_UNIT_SP)
                 }
+                buttons += button
                 addView(button, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             }
+        }
+        shortcutButtons = buttons
+        // The first gap sits above the one between the two halves of the keyboard.
+        return LinearLayout(this).apply {
+            addView(group(windows, 0, 6), LinearLayout.LayoutParams(0, MATCH_PARENT, 6.5f))
+            addView(group(clipboard, 6, 6), LinearLayout.LayoutParams(0, MATCH_PARENT, 3.4f))
+            addView(group(sound, 6, 0), LinearLayout.LayoutParams(0, MATCH_PARENT, 5.1f))
         }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    /** The open panel has a filled tab. */
-    private fun tabBackground() = StateListDrawable().apply {
-        fun shape(color: Int) = InsetDrawable(
-            GradientDrawable().apply {
-                setColor(color)
-                cornerRadius = dp(5).toFloat()
-            },
-            dp(2),
-        )
-        addState(intArrayOf(android.R.attr.state_pressed), shape(getColor(R.color.pressed)))
-        addState(intArrayOf(android.R.attr.state_selected), shape(getColor(R.color.selected)))
-        addState(intArrayOf(android.R.attr.state_focused), shape(getColor(R.color.pressed)))
-        addState(intArrayOf(), shape(Color.TRANSPARENT))
+    private fun tabButton(text: Int, divider: Boolean, onClick: () -> Unit) = barButton(text, onClick).apply {
+        background = Style.tab(resources.displayMetrics.density, divider)
+        setTextColor(Style.textColors(Look.INK, Look.TAB, active = Look.TEXT))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (resources.configuration.screenWidthDp < 860) 14f else 15f)
     }
 
     private fun barButton(text: Int, onClick: () -> Unit) =
         Button(this, null, android.R.attr.borderlessButtonStyle).apply {
             setText(text)
             isAllCaps = false
-            minWidth = dp(64)
-            minimumWidth = dp(64)
+            maxLines = 1
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(0, 0, 0, 0)
             setOnClickListener { onClick() }
         }
 
@@ -617,6 +618,10 @@ class MainActivity : Activity() {
         const val SHORTCUTS = "shortcuts"
         const val GAME_KEYS = "game_keys"
         const val CAMERA_SPEED = "camera_speed"
+
+        /** How much of the top bar belongs to the tabs. The status gets the rest. */
+        const val TABS_SHARE = 0.52f
+        const val TAB_SPACE = 22
 
         // Modifier bits of a HID keyboard report.
         const val CTRL = 1

@@ -3,7 +3,6 @@ package dev.btkb
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -26,13 +25,19 @@ class PadsView(context: Context, sendKeys: (ByteArray) -> Unit, sendMouse: (Mous
 
     var cameraSpeed by camera::speed
 
+    var connected = false
+        set(value) {
+            if (field != value) invalidate()
+            field = value
+        }
+
     private val density = resources.displayMetrics.density
     private val box = RectF()
     private val arrow = Path()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        color = TEXT_DIM
+        color = Look.DIM
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
     }
     private val moveLabel = context.getString(R.string.pad_move)
@@ -65,12 +70,12 @@ class PadsView(context: Context, sendKeys: (ByteArray) -> Unit, sendMouse: (Mous
     private fun drawPad(canvas: Canvas, centerX: Float, pressed: Set<Direction>, label: String) {
         val arm = radius * ARM_WIDTH
         val corner = 8 * density
-        fill.color = KEY
+        fill.color = if (connected) Look.BASE else Look.OFF
         box.set(centerX - arm, centerY - radius, centerX + arm, centerY + radius)
         canvas.drawRoundRect(box, corner, corner, fill)
         box.set(centerX - radius, centerY - arm, centerX + radius, centerY + arm)
         canvas.drawRoundRect(box, corner, corner, fill)
-        fill.color = PRESSED
+        fill.color = Look.TEXT
         for (direction in pressed) {
             val x = centerX + direction.dx * (radius + arm) / 2
             val y = centerY + direction.dy * (radius + arm) / 2
@@ -79,8 +84,10 @@ class PadsView(context: Context, sendKeys: (ByteArray) -> Unit, sendMouse: (Mous
             box.set(x - halfX, y - halfY, x + halfX, y + halfY)
             canvas.drawRoundRect(box, corner, corner, fill)
         }
-        fill.color = TEXT
-        for (direction in Direction.entries) drawArrow(canvas, centerX, direction)
+        for (direction in Direction.entries) {
+            fill.color = if (direction in pressed) Look.INK else if (connected) Look.TEXT else Look.DIM
+            drawArrow(canvas, centerX, direction)
+        }
         canvas.drawText(label, centerX, height - text.descent(), text)
     }
 
@@ -156,9 +163,5 @@ class PadsView(context: Context, sendKeys: (ByteArray) -> Unit, sendMouse: (Mous
     private companion object {
         const val NONE = -1
         const val ARM_WIDTH = 0.33f
-        val KEY = Color.parseColor("#2F3238")
-        val PRESSED = Color.parseColor("#5A5F69")
-        val TEXT = Color.parseColor("#F2EFEA")
-        val TEXT_DIM = Color.parseColor("#A9ADB5")
     }
 }
