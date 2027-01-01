@@ -107,7 +107,7 @@ class WifiClientTest {
 
     @Test fun olderReceiverIsReportedAsOutdated() {
         client.connect("127.0.0.1", code, server.localPort)
-        server.accept().getOutputStream().write("BTKB1".toByteArray() + ByteArray(16))
+        server.accept().getOutputStream().write("BTKB2".toByteArray() + ByteArray(16))
         assertEquals(WifiClient.Event.Outdated, next())
     }
 }

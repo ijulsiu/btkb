@@ -73,4 +73,12 @@ class WifiProtocolTest {
     }
 
     @Test fun emptyTextSendsNothing() = assertTrue(WifiProtocol.text("").isEmpty())
+
+    /** The receiver's touchMessage in touch_test.go has the same layout. */
+    @Test fun touchMessageIsBigEndian() {
+        fun hex(report: TouchReport) = WifiProtocol.touch(report).joinToString("") { "%02x".format(it) }
+        val spot = TouchSpot(x = 1f, y = 0.5f, size = 0.25f)
+        assertEquals("0501ffff800040007fff8001", hex(TouchReport(spot, held = true, dx = 1f, dy = -1f)))
+        assertEquals("0500ffff8000400000000000", hex(TouchReport(spot, held = false, dx = 0f, dy = 0f)))
+    }
 }

@@ -56,6 +56,8 @@ After that, BTKB reconnects to the last PC when you open it. The app must stay o
 
 **D-pad** is for games that turn the camera with right-click. The left pad walks with W, A, S and D, in eight directions. The right pad holds right-click while you touch it and keeps turning the camera towards your thumb, faster the further out you push. Set the speed under **More > Camera speed**.
 
+Does the game use those keys for something else, but have a joystick you can touch on the PC's screen? Choose **More > Move pad > Touch on the PC screen** and drag the ring onto that joystick. The left pad then touches the screen there. This needs Wi-Fi, and it works on the PC's main screen.
+
 The row above Keys and Touchpad has shortcuts such as Alt+Tab, Copy and volume. Hide it under **More**.
 
 ## Updates

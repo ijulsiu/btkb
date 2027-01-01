@@ -16,8 +16,13 @@ import android.view.View
 
 /** Two direction pads: move on the left, camera on the right. Each half of the screen belongs to its pad. */
 @SuppressLint("ViewConstructor") // Created in code only.
-class PadsView(context: Context, sendKeys: (ByteArray) -> Unit, sendMouse: (MouseReport) -> Unit) : View(context) {
-    private val move = MovePad(sendKeys)
+class PadsView(
+    context: Context,
+    private val sendKeys: (ByteArray) -> Unit,
+    sendMouse: (MouseReport) -> Unit,
+    private val sendTouch: (TouchReport) -> Unit,
+) : View(context) {
+    private var move: DirectionPad = MovePad(sendKeys)
     private val camera = CameraPad(sendMouse)
     private var moveFinger = NONE
     private var cameraFinger = NONE
@@ -40,7 +45,7 @@ class PadsView(context: Context, sendKeys: (ByteArray) -> Unit, sendMouse: (Mous
         color = Look.DIM
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
     }
-    private val moveLabel = context.getString(R.string.pad_move)
+    private var moveLabel = context.getString(R.string.pad_move)
     private val cameraLabel = context.getString(R.string.pad_camera)
 
     private val radius get() = minOf(width / 4f - 16 * density, (height - 2 * text.fontSpacing) / 2)
@@ -48,6 +53,13 @@ class PadsView(context: Context, sendKeys: (ByteArray) -> Unit, sendMouse: (Mous
 
     init {
         contentDescription = context.getString(R.string.pads)
+    }
+
+    /** Walks by touching the PC's screen at [spot], or with keys when it is null. */
+    fun moveBy(spot: TouchSpot?) {
+        releaseAll()
+        move = if (spot == null) MovePad(sendKeys) else TouchStick(spot, sendTouch)
+        moveLabel = context.getString(if (spot == null) R.string.pad_move else R.string.pad_move_touch)
     }
 
     fun releaseAll() {

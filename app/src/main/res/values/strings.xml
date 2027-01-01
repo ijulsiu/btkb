@@ -52,6 +52,13 @@
     <string name="touchpad_hint">Tap to click. Tap, then drag to hold.\nTwo fingers: scroll, or tap to right-click.</string>
     <string name="pads">Move and camera pads</string>
     <string name="pad_move">Move (W A S D)</string>
+    <string name="pad_move_touch">Move (touches the PC screen)</string>
+    <string name="move_pad">Move pad</string>
+    <string name="move_by_keys">W A S D keys</string>
+    <string name="move_by_touch">Touch on the PC screen (Wi-Fi)</string>
+    <string name="spot_hint">This is the PC screen. Drag the ring onto the game\'s joystick.</string>
+    <string name="spot_size">Size</string>
+    <string name="save">Save</string>
     <string name="pad_camera">Camera (holds right-click)</string>
     <string name="camera_speed">Camera speed</string>
     <string name="speed_slow">Slow</string>

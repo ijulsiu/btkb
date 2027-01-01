@@ -24,14 +24,21 @@ enum class Direction(val dx: Int, val dy: Int, val key: Int) {
     }
 }
 
+/** Takes the thumb's place on a pad, in the units of [Direction.at]. */
+interface DirectionPad {
+    val pressed: Set<Direction>
+    fun touch(x: Float, y: Float)
+    fun release()
+}
+
 /** Walks with W, A, S and D. Diagonals press two keys. */
-class MovePad(private val send: (ByteArray) -> Unit) {
-    var pressed = emptySet<Direction>()
+class MovePad(private val send: (ByteArray) -> Unit) : DirectionPad {
+    override var pressed = emptySet<Direction>()
         private set
 
-    fun touch(x: Float, y: Float) = press(Direction.at(x, y))
+    override fun touch(x: Float, y: Float) = press(Direction.at(x, y))
 
-    fun release() = press(emptySet())
+    override fun release() = press(emptySet())
 
     private fun press(directions: Set<Direction>) {
         if (directions == pressed) return
@@ -44,11 +51,11 @@ class MovePad(private val send: (ByteArray) -> Unit) {
 enum class CameraSpeed(val stepsPerSecond: Int) { SLOW(450), NORMAL(900), FAST(1800) }
 
 /** Holds the right mouse button while touched, and keeps moving the mouse towards the finger. */
-class CameraPad(private val emit: (MouseReport) -> Unit) {
+class CameraPad(private val emit: (MouseReport) -> Unit) : DirectionPad {
     var speed = CameraSpeed.NORMAL
     var held = false
         private set
-    var pressed = emptySet<Direction>()
+    override var pressed = emptySet<Direction>()
         private set
 
     private var x = 0f
@@ -56,7 +63,7 @@ class CameraPad(private val emit: (MouseReport) -> Unit) {
     private var restX = 0f
     private var restY = 0f
 
-    fun touch(x: Float, y: Float) {
+    override fun touch(x: Float, y: Float) {
         this.x = x
         this.y = y
         pressed = Direction.at(x, y)
@@ -83,7 +90,7 @@ class CameraPad(private val emit: (MouseReport) -> Unit) {
         if (abs(dx) + abs(dy) > 0) emit(MouseReport(RIGHT_BUTTON, dx, dy))
     }
 
-    fun release() {
+    override fun release() {
         pressed = emptySet()
         if (!held) return
         held = false

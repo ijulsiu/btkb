@@ -13,6 +13,7 @@ import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import kotlin.math.roundToInt
 
 /** The receiver speaks another protocol version than this app. */
 class OutdatedException : IOException()
@@ -28,7 +29,8 @@ object WifiProtocol {
     private const val MOUSE: Byte = 2
     private const val MEDIA: Byte = 3
     private const val TEXT: Byte = 4
-    private val MAGIC = "BTKB2".toByteArray()
+    private const val TOUCH: Byte = 5
+    private val MAGIC = "BTKB3".toByteArray()
     private const val NAME_LENGTH = 4 // "BTKB", followed by the version
 
     private fun normalize(code: String) = code.uppercase()
@@ -49,6 +51,14 @@ object WifiProtocol {
         .putShort(report.wheel.toShort()).putShort(report.hwheel.toShort()).array()
 
     fun media(usage: Int): ByteArray = ByteBuffer.allocate(3).put(MEDIA).putShort(usage.toShort()).array()
+
+    fun touch(report: TouchReport): ByteArray {
+        fun part(value: Float) = (value * 0xFFFF).roundToInt().toShort()
+        fun signed(value: Float) = (value * Short.MAX_VALUE).roundToInt().toShort()
+        return ByteBuffer.allocate(12).put(TOUCH).put(if (report.held) 1 else 0)
+            .putShort(part(report.spot.x)).putShort(part(report.spot.y)).putShort(part(report.spot.size))
+            .putShort(signed(report.dx)).putShort(signed(report.dy)).array()
+    }
 
     /** Splits [text] into messages that fit a frame, never inside a character. */
     fun text(text: String): List<ByteArray> {
