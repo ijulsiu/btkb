@@ -33,6 +33,7 @@ object WifiProtocol {
     private const val RING: Byte = 6
     private const val TAP: Byte = 7
     private const val CAMERA: Byte = 8
+    private const val PICK: Byte = 9
     private val MAGIC = "BTKB3".toByteArray()
     private const val NAME_LENGTH = 4 // "BTKB", followed by the version
 
@@ -75,6 +76,17 @@ object WifiProtocol {
     /** Touch button [number], from 1. */
     fun tap(number: Int, held: Boolean, at: TouchSpot): ByteArray = ByteBuffer.allocate(7).put(TAP).put(number.toByte())
         .put(if (held) 1 else 0).putShort(part(at.x)).putShort(part(at.y)).array()
+
+    /** Starts or stops asking for a tap on the PC's screen. */
+    fun pick(on: Boolean) = byteArrayOf(PICK, if (on) 1 else 0)
+
+    /** The tapped place, or null when [message] is about something else. */
+    fun place(message: ByteArray): WifiClient.Event.Picked? {
+        if (message.size != 4) return null
+        val parts = ByteBuffer.wrap(message)
+        fun next() = (parts.short.toInt() and 0xFFFF) / 65535f
+        return WifiClient.Event.Picked(next(), next())
+    }
 
     private fun part(value: Float) = (value * 0xFFFF).roundToInt().toShort()
 

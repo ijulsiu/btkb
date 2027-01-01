@@ -81,12 +81,13 @@ class SpotView(context: Context, spot: TouchSpot?, private val onMove: (TouchSpo
     @SuppressLint("ClickableViewAccessibility") // The ring is dragged, not clicked.
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) parent.requestDisallowInterceptTouchEvent(true)
-        spot = TouchSpot(
-            x = ((event.x - screen.left) / screen.width()).coerceIn(0f, 1f),
-            y = ((event.y - screen.top) / screen.height()).coerceIn(0f, 1f),
-            size = spot?.size ?: TouchButtons.RING_SIZE,
-        )
+        place((event.x - screen.left) / screen.width(), (event.y - screen.top) / screen.height())
         return true
+    }
+
+    /** Moves the ring, or creates it. */
+    fun place(x: Float, y: Float) {
+        spot = TouchSpot(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f), spot?.size ?: TouchButtons.RING_SIZE)
     }
 
     private companion object {

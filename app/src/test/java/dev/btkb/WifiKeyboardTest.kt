@@ -147,4 +147,33 @@ class WifiKeyboardTest {
         assertTrue(clients.isEmpty())
         assertFalse(keyboard.isPaired)
     }
+
+    @Test fun pickAsksThePcOnceAndReturnsThePlace() {
+        connected()
+        val places = mutableListOf<Pair<Float, Float>?>()
+        keyboard.pick { places += it }
+        assertEquals(listOf<Byte>(9, 1), client.sent.last().toList())
+        client.onEvent(WifiClient.Event.Picked(0.5f, 0.25f))
+        client.onEvent(WifiClient.Event.Picked(0.1f, 0.1f))
+        assertEquals(listOf<Pair<Float, Float>?>(0.5f to 0.25f), places)
+    }
+
+    @Test fun stoppedPickIgnoresALateTap() {
+        connected()
+        val places = mutableListOf<Pair<Float, Float>?>()
+        keyboard.pick { places += it }
+        keyboard.stopPick()
+        assertEquals(listOf<Byte>(9, 0), client.sent.last().toList())
+        client.onEvent(WifiClient.Event.Picked(0.5f, 0.25f))
+        assertTrue(places.isEmpty())
+    }
+
+    @Test fun pickEndsWithoutAPlaceWhenTheConnectionIsGone() {
+        val places = mutableListOf<Pair<Float, Float>?>()
+        keyboard.pick { places += it }
+        connected()
+        keyboard.pick { places += it }
+        lose()
+        assertEquals(listOf<Pair<Float, Float>?>(null, null), places)
+    }
 }

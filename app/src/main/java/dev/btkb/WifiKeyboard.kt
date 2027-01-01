@@ -29,6 +29,7 @@ class WifiKeyboard(
     val isPaired get() = store.address != null && store.code != null
 
     private var client: Client? = null
+    private var onPicked: ((Pair<Float, Float>?) -> Unit)? = null
     private var onScreen = false
     private var disconnectedByUser = false
     private var failures = 0
@@ -85,6 +86,27 @@ class WifiKeyboard(
         return 0
     }
 
+    /** Asks for a tap on the PC's screen. [done] gets the place, or null when the connection ends first. */
+    fun pick(done: (Pair<Float, Float>?) -> Unit) {
+        if (status != Status.CONNECTED) {
+            done(null)
+            return
+        }
+        onPicked = done
+        send(WifiProtocol.pick(true))
+    }
+
+    fun stopPick() {
+        if (onPicked != null) send(WifiProtocol.pick(false))
+        onPicked = null
+    }
+
+    private fun picked(place: Pair<Float, Float>?) {
+        val done = onPicked ?: return
+        onPicked = null
+        done(place)
+    }
+
     private fun send(message: ByteArray) {
         if (status == Status.CONNECTED) client?.send(message)
     }
@@ -110,6 +132,7 @@ class WifiKeyboard(
                 capsLock = event.capsLock
                 onChange()
             }
+            is WifiClient.Event.Picked -> picked(event.x to event.y)
             WifiClient.Event.WrongCode -> update(Status.WRONG_CODE)
             WifiClient.Event.Outdated -> update(Status.OUTDATED)
             WifiClient.Event.Lost -> {
@@ -154,6 +177,7 @@ class WifiKeyboard(
         status = newStatus
         if (newStatus != Status.CONNECTED) capsLock = false
         onChange()
+        if (newStatus != Status.CONNECTED) picked(null)
     }
 
     private companion object {

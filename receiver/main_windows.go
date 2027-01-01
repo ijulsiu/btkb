@@ -22,12 +22,16 @@ const (
 	wmLeftUp      = 0x0202
 	wmRightUp     = 0x0205
 	wmTray        = 0x8001 // WM_APP + 1
+	wmTask        = 0x8004 // WM_APP + 4
+	balloonClick  = 0x0405 // NIN_BALLOONUSERCLICK
 	refreshMillis = 250
 
 	nimAdd    = 0
 	nimModify = 1
 	nimDelete = 2
 	nifFlags  = 1 | 2 | 4 // message, icon, tip
+	nifInfo   = 0x10      // balloon
+	infoIcon  = 1
 
 	menuCode = iota + 100
 	menuAutostart
@@ -58,12 +62,18 @@ type ui struct {
 	taskbarCreated uint32
 	boxOpen        bool
 	codes          codeWindow
+
+	tasks    chan func() // for the window thread, see later
+	updater  *updater
+	offered  *release // what the last balloon was about
+	updating bool
 }
 
 func main() {
 	// Windows ties a window to the thread that made it.
 	runtime.LockOSThread()
-	u := &ui{injector: &windowsInjector{}}
+	updated := removeReplaced(os.Args)
+	u := &ui{injector: &windowsInjector{}, tasks: make(chan func(), 8), updater: newUpdater()}
 	var err error
 	if u.app, err = startApp(u.injector); err != nil {
 		u.box(err.Error(), boxError)
@@ -73,7 +83,10 @@ func main() {
 	if autostartEnabled() {
 		setAutostart(true) // the file may have moved since
 	}
-	if !slices.Contains(os.Args, quietFlag) {
+	go u.checkDaily()
+	if updated {
+		u.balloon("BTKB " + version + " is installed.")
+	} else if !slices.Contains(os.Args, quietFlag) {
 		u.welcome()
 	}
 	var m message
@@ -159,7 +172,11 @@ func (u *ui) windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintpt
 	case wmTray:
 		if event := uint32(lparam) & 0xFFFF; event == wmLeftUp || event == wmRightUp {
 			u.showMenu()
+		} else if event == balloonClick && u.offered != nil {
+			u.offer(u.offered)
 		}
+	case wmTask:
+		(<-u.tasks)()
 	case wmCommand:
 		u.command(wparam & 0xFFFF)
 	case wmDestroy:
@@ -187,7 +204,7 @@ func (u *ui) showMenu() {
 	}
 	add(check, menuAutostart, "Start with Windows")
 	add(0, menuNewCode, "New code")
-	add(0, menuUpdates, "Get updates")
+	add(0, menuUpdates, "Check for updates ("+version+")")
 	add(mfSeparator, 0, "")
 	add(0, menuExit, "Exit")
 
@@ -218,11 +235,15 @@ func (u *ui) command(id uintptr) {
 		}
 		u.showCode("")
 	case menuUpdates:
-		procShellExecute.Call(0, utf16Ptr("open"), utf16Ptr(downloadPage), 0, 0, showNormal)
+		u.checkNow()
 	case menuExit:
-		u.notify(nimDelete)
-		procPostQuitMessage.Call(0)
+		u.exit()
 	}
+}
+
+func (u *ui) exit() {
+	u.notify(nimDelete)
+	procPostQuitMessage.Call(0)
 }
 
 func (u *ui) enableAutostart(on bool) {

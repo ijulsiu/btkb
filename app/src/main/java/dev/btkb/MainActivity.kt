@@ -17,7 +17,10 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.text.TextUtils
 import android.util.TypedValue
+import android.view.Gravity
+import android.view.Menu
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -47,13 +50,15 @@ class MainActivity : Activity() {
     private lateinit var touchpadView: TouchpadView
     private lateinit var padsView: PadsView
     private lateinit var buttonRow: TouchButtonRow
+    private lateinit var gameButton: Button
     private lateinit var padsPanel: View
 
     /** Shared by the move pad and the buttons above it, which can be held together. */
     private val heldKeys = HeldKeys { link?.sendKeys(it) }
     private val moveKeys = heldKeys.control()
     private val touchButtons = TouchButtons(heldKeys.control()) { number, held, at -> wifi.sendTap(number, held, at) }
-    private val placement = Placement(this) { wifi.showRing(it) }
+    private val placement = Placement(this) { wifi }
+    private val games by lazy { Games(prefs.getString(GAMES, null), prefs.getInt(GAME, 1), getString(R.string.game_first)) }
     private lateinit var textPanel: TextPanel
     private lateinit var tabs: Map<Panel, Button>
     private lateinit var wifi: WifiKeyboard
@@ -221,9 +226,11 @@ class MainActivity : Activity() {
 
     /** Bluetooth has no touch, so the pads are keys and a mouse there. */
     private fun updatePads() {
-        val movesByTouch = useWifi && prefs.getBoolean(MOVE_BY_TOUCH, false)
+        val movesByTouch = useWifi && prefs.getBoolean(games.key(MOVE_BY_TOUCH), false)
         val cameraMode = if (useWifi) cameraMode() else CameraMode.MOUSE
-        val cameraSpot = TouchSpot.parseOrNull(prefs.getString(CAMERA_SPOT, null)) ?: TouchSpot.CAMERA
+        val cameraSpot = TouchSpot.parseOrNull(prefs.getString(games.key(CAMERA_SPOT), null)) ?: TouchSpot.CAMERA
+        gameButton.text = games.current.name
+        gameButton.visibility = visibleIf(useWifi)
         padsView.use(
             if (movesByTouch) TouchStick(moveSpot(), wifi::sendTouch) else MovePad(moveKeys),
             if (movesByTouch) R.string.pad_move_touch else R.string.pad_move,
@@ -234,19 +241,19 @@ class MainActivity : Activity() {
             },
             cameraMode.label,
         )
-        touchButtons.spots = TouchButtons.parse(if (useWifi) prefs.getString(BUTTON_SPOTS, null) else null)
+        touchButtons.spots = TouchButtons.parse(if (useWifi) prefs.getString(games.key(BUTTON_SPOTS), null) else null)
     }
 
-    private fun moveSpot() = TouchSpot.parse(prefs.getString(TOUCH_SPOT, null))
+    private fun moveSpot() = TouchSpot.parse(prefs.getString(games.key(TOUCH_SPOT), null))
 
-    private fun cameraMode() = CameraMode.entries.find { it.name == prefs.getString(CAMERA_MODE, null) } ?: CameraMode.MOUSE
+    private fun cameraMode() = CameraMode.entries.find { it.name == prefs.getString(games.key(CAMERA_MODE), null) } ?: CameraMode.MOUSE
 
     private fun chooseMovePad() = placement.placePad(
         listOf(PadChoice(R.string.move_by_keys), PadChoice(R.string.by_touch, R.string.spot_hint_stick)),
-        if (prefs.getBoolean(MOVE_BY_TOUCH, false)) 1 else 0,
+        if (prefs.getBoolean(games.key(MOVE_BY_TOUCH), false)) 1 else 0,
         moveSpot(),
     ) { choice, spot ->
-        prefs.edit().putBoolean(MOVE_BY_TOUCH, choice == 1).putString(TOUCH_SPOT, spot.format()).apply()
+        prefs.edit().putBoolean(games.key(MOVE_BY_TOUCH), choice == 1).putString(games.key(TOUCH_SPOT), spot.format()).apply()
         show(Panel.PADS)
     }
 
@@ -257,28 +264,96 @@ class MainActivity : Activity() {
             PadChoice(R.string.camera_by_stick, R.string.spot_hint_stick),
         ),
         cameraMode().ordinal,
-        TouchSpot.parseOrNull(prefs.getString(CAMERA_SPOT, null)) ?: TouchSpot.CAMERA,
+        TouchSpot.parseOrNull(prefs.getString(games.key(CAMERA_SPOT), null)) ?: TouchSpot.CAMERA,
     ) { choice, spot ->
-        prefs.edit().putString(CAMERA_MODE, CameraMode.entries[choice].name).putString(CAMERA_SPOT, spot.format()).apply()
+        prefs.edit().putString(games.key(CAMERA_MODE), CameraMode.entries[choice].name).putString(games.key(CAMERA_SPOT), spot.format()).apply()
         show(Panel.PADS)
     }
 
-    private fun placeButtons() = placement.placeButtons(TouchButtons.parse(prefs.getString(BUTTON_SPOTS, null))) { spots ->
-        prefs.edit().putString(BUTTON_SPOTS, TouchButtons.format(spots)).apply()
+    private fun placeButtons() = placement.placeButtons(TouchButtons.parse(prefs.getString(games.key(BUTTON_SPOTS), null))) { spots ->
+        prefs.edit().putString(games.key(BUTTON_SPOTS), TouchButtons.format(spots)).apply()
         show(Panel.PADS)
     }
 
     private fun cameraSpeed() =
-        CameraSpeed.entries.find { it.name == prefs.getString(CAMERA_SPEED, null) } ?: CameraSpeed.NORMAL
+        CameraSpeed.entries.find { it.name == prefs.getString(games.key(CAMERA_SPEED), null) } ?: CameraSpeed.NORMAL
 
     private fun chooseCameraSpeed() {
         val names = arrayOf(R.string.speed_slow, R.string.speed_normal, R.string.speed_fast).map(::getString)
         AlertDialog.Builder(this)
             .setTitle(R.string.camera_speed)
             .setSingleChoiceItems(names.toTypedArray(), cameraSpeed().ordinal) { dialog, i ->
-                prefs.edit().putString(CAMERA_SPEED, CameraSpeed.entries[i].name).apply()
+                prefs.edit().putString(games.key(CAMERA_SPEED), CameraSpeed.entries[i].name).apply()
                 updatePads()
                 dialog.dismiss()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Opens from the button between the pads. */
+    private fun chooseGame() = PopupMenu(this, gameButton).run {
+        games.all.forEachIndexed { i, game ->
+            menu.add(1, Menu.NONE, Menu.NONE, game.name).apply {
+                isChecked = game == games.current
+                setOnMenuItemClickListener {
+                    games.choose(i)
+                    gamesChanged()
+                }
+            }
+        }
+        menu.setGroupCheckable(1, true, true)
+        fun add(title: Int, action: () -> Unit) = menu.add(title).setOnMenuItemClickListener {
+            action()
+            true
+        }
+        add(R.string.game_new) { nameGame(R.string.game_new, "") { games.add(it) } }
+        add(R.string.game_rename) { nameGame(R.string.game_rename, games.current.name) { games.renameCurrent(it) } }
+        if (games.all.size > 1) add(R.string.game_delete, ::deleteGame)
+        show()
+    }
+
+    private fun gamesChanged(): Boolean {
+        prefs.edit().putString(GAMES, games.format()).putInt(GAME, games.current.id).apply()
+        show(Panel.PADS)
+        return true
+    }
+
+    private fun nameGame(title: Int, name: String, onName: (String) -> Unit) {
+        val field = EditText(this).apply {
+            setHint(R.string.game_name)
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
+            setText(name)
+            selectAll()
+        }
+        val box = FrameLayout(this).apply {
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(field)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(box)
+            .setPositiveButton(R.string.save) { _, _ ->
+                onName(field.text.toString())
+                gamesChanged()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dialog.show()
+        field.requestFocus()
+    }
+
+    private fun deleteGame() {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.game_delete_title, games.current.name))
+            .setMessage(R.string.game_delete_message)
+            .setPositiveButton(R.string.game_delete) { _, _ ->
+                prefs.edit().apply { GAME_SETTINGS.forEach { remove(games.key(it)) } }.apply()
+                games.removeCurrent()
+                gamesChanged()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -568,10 +643,25 @@ class MainActivity : Activity() {
         touchpadView = TouchpadView(this) { link?.sendMouse(it) }
         padsView = PadsView(this)
         buttonRow = TouchButtonRow(this, touchButtons)
+        gameButton = Button(this, null, 0).apply {
+            gravity = Gravity.CENTER
+            maxWidth = dp(200)
+            setSingleLine()
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(16), 0, dp(16), 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE)
+            setTextColor(Style.textColors(Look.INK, Look.TEXT))
+            setOnClickListener { chooseGame() }
+        }
+        val padsWithGame = FrameLayout(this).apply {
+            addView(padsView)
+            addView(gameButton, FrameLayout.LayoutParams(WRAP_CONTENT, dp(48), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        }
         padsPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(buttonRow, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
-            addView(padsView, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(padsWithGame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         textPanel = TextPanel(this, ::sendText)
         statusStrip = StatusStrip(this) { connect() }
@@ -713,6 +803,11 @@ class MainActivity : Activity() {
         const val CAMERA_MODE = "camera_mode"
         const val CAMERA_SPOT = "camera_spot"
         const val BUTTON_SPOTS = "button_spots"
+
+        /** What each game keeps for itself. */
+        val GAME_SETTINGS = listOf(MOVE_BY_TOUCH, TOUCH_SPOT, CAMERA_MODE, CAMERA_SPOT, CAMERA_SPEED, BUTTON_SPOTS)
+        const val GAMES = "games"
+        const val GAME = "game"
 
         /** How much of the top bar belongs to the tabs. The status gets the rest. */
         const val TABS_SHARE = 0.52f

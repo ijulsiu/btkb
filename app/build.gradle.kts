@@ -10,8 +10,8 @@ android {
         applicationId = "dev.btkb"
         minSdk = 28 // BluetoothHidDevice arrived in Android 9
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
     }
     buildFeatures.buildConfig = true
 

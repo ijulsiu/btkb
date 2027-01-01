@@ -2,7 +2,10 @@
 
 package main
 
-import "log"
+import (
+	"log"
+	"time"
+)
 
 // logInjector stands in for Windows during development.
 type logInjector struct{}
@@ -32,5 +35,12 @@ func (logInjector) ShowRing(at touchPoint, size float64) {
 	log.Printf("ring %d %d radius %.0f", x, y, size*1080)
 }
 func (logInjector) HideRing() { log.Print("no ring") }
+
+// StartPick taps a fixed place after a moment.
+func (logInjector) StartPick(picked func(x, y float64)) {
+	log.Print("pick")
+	time.AfterFunc(3*time.Second, func() { picked(0.9, 0.8) })
+}
+func (logInjector) StopPick() { log.Print("stop picking") }
 
 func (logInjector) LEDs() byte { return 0 }

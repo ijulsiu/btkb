@@ -23,6 +23,9 @@ type injector interface {
 	// ShowRing draws a circle on the main screen. Its size is the radius in screen heights.
 	ShowRing(at touchPoint, size float64)
 	HideRing()
+	// StartPick asks for a place on the main screen. picked gets it once, unless StopPick comes first.
+	StartPick(picked func(x, y float64))
+	StopPick()
 	// LEDs returns the HID keyboard LED byte: bit 1 is Caps Lock.
 	LEDs() byte
 }
@@ -41,6 +44,9 @@ type typist struct {
 	timer  *time.Timer
 
 	ringShown bool
+
+	picking bool
+	answer  func(msg []byte) // sends to the connected phone
 }
 
 func newTypist(out injector) *typist {
@@ -77,6 +83,8 @@ func (t *typist) Handle(msg []byte) {
 		}
 	case kind == msgRing && len(body) == 7:
 		t.ring(body)
+	case kind == msgPick && len(body) == 1:
+		t.pick(body[0] != 0)
 	}
 }
 
@@ -117,6 +125,7 @@ func (t *typist) Release() {
 	t.setButtons(0)
 	t.hand.release()
 	t.hideRing()
+	t.pick(false)
 }
 
 func (t *typist) set(mods byte, slots []byte) {

@@ -57,15 +57,16 @@ jobs:
           mkdir -p ../dist
           go test ./...
           name="btkb-receiver-$VERSION"
-          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o "../dist/$name.exe" .
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$VERSION" -o "../dist/$name.exe" .
           cd ../dist && zip "$name.zip" "$name.exe"
 
-      - name: Build the app
+      - name: Build the app and sign the receiver
         if: steps.check.outputs.build
         run: |
           export BTKB_KEYSTORE="$RUNNER_TEMP/btkb.keystore"
           echo "$KEYSTORE_BASE64" | base64 -d > "$BTKB_KEYSTORE"
           ./gradlew testDebugUnitTest assembleRelease
+          receiver/sign.sh "$BTKB_KEYSTORE" "dist/btkb-receiver-$VERSION.exe"
           rm "$BTKB_KEYSTORE"
           cp app/build/outputs/apk/release/app-release.apk "dist/btkb-$VERSION.apk"
 

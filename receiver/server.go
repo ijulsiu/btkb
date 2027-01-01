@@ -56,13 +56,14 @@ func (s *server) handle(c net.Conn) {
 		log.Printf("%s: refused, wrong code", c.RemoteAddr())
 		return
 	}
-	if !s.activate(c, key) {
+	answers := make(chan []byte, 1)
+	if !s.activate(c, key, answers) {
 		return
 	}
 	log.Printf("%s: connected", c.RemoteAddr())
 	done := make(chan struct{})
 	defer close(done)
-	go s.sendLEDs(c, tx, done)
+	go s.send(c, tx, answers, done)
 	// Phones msg every 300 ms. If Wi-Fi stalls, a held Backspace must not keep repeating.
 	idle := time.AfterFunc(s.stall, func() { s.release(c) })
 	defer idle.Stop()
@@ -77,7 +78,7 @@ func (s *server) handle(c net.Conn) {
 }
 
 // activate refuses a phone whose code was replaced while it was connecting.
-func (s *server) activate(c net.Conn, key [32]byte) bool {
+func (s *server) activate(c net.Conn, key [32]byte, answers chan<- []byte) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.key != key {
@@ -88,6 +89,12 @@ func (s *server) activate(c net.Conn, key [32]byte) bool {
 		s.typist.Release()
 	}
 	s.active = c
+	s.typist.answerTo(func(msg []byte) {
+		select {
+		case answers <- msg:
+		default: // the last one is still waiting, so the phone is gone
+		}
+	})
 	return true
 }
 
@@ -116,16 +123,23 @@ func (s *server) deactivate(c net.Conn) {
 	}
 }
 
-func (s *server) sendLEDs(c net.Conn, tx *frameCipher, done <-chan struct{}) {
+// send is the only writer once a phone is connected.
+func (s *server) send(c net.Conn, tx *frameCipher, answers <-chan []byte, done <-chan struct{}) {
+	write := func(msg []byte) bool {
+		c.SetWriteDeadline(time.Now().Add(s.timeout))
+		if tx.write(c, msg) != nil {
+			c.Close()
+			return false
+		}
+		return true
+	}
 	tick := time.NewTicker(ledPoll)
 	defer tick.Stop()
 	var last byte
 	var sentAt time.Time
 	for {
 		if now := s.leds.LEDs(); now != last || time.Since(sentAt) >= ledHeartbeat {
-			c.SetWriteDeadline(time.Now().Add(s.timeout))
-			if tx.write(c, []byte{now}) != nil {
-				c.Close()
+			if !write([]byte{now}) {
 				return
 			}
 			last, sentAt = now, time.Now()
@@ -133,6 +147,10 @@ func (s *server) sendLEDs(c net.Conn, tx *frameCipher, done <-chan struct{}) {
 		select {
 		case <-done:
 			return
+		case msg := <-answers:
+			if !write(msg) {
+				return
+			}
 		case <-tick.C:
 		}
 	}

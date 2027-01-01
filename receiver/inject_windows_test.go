@@ -12,8 +12,6 @@ import (
 
 const (
 	wmPointerUpdate   = 0x0245
-	wmPointerDown     = 0x0246
-	wmPointerUp       = 0x0247
 	wmRightButtonDown = 0x0204
 	wmRightButtonUp   = 0x0205
 	wmMouseMove       = 0x0200

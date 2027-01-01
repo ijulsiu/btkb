@@ -14,23 +14,82 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.roundToInt
 
 /** One way a pad can work. Those with a [hint] touch the PC's screen and need a place there. */
 class PadChoice(val label: Int, val hint: Int? = null)
 
-/** Windows for choosing where the phone touches the PC's screen. The PC shows [showRing]'s place meanwhile. */
-class Placement(private val activity: Activity, private val showRing: (TouchSpot?) -> Unit) {
+/** Windows for choosing where the phone touches the PC's screen. The PC shows the chosen place meanwhile. */
+class Placement(private val activity: Activity, private val pc: () -> WifiKeyboard) {
+    private fun showRing(spot: TouchSpot?) = pc().showRing(spot)
+
+    /** Takes the place from a tap on the PC's own screen. [onChange] runs whenever it starts or stops waiting. */
+    private inner class Picker(val onPlace: (x: Float, y: Float) -> Unit, val onChange: () -> Unit) {
+        var waiting = false
+            private set
+        val button: Button = Button(activity, null, 0).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE)
+            setTextColor(Style.textColors(Look.INK, Look.TEXT))
+            setOnClickListener { if (waiting) stop() else start() }
+        }
+
+        init {
+            set(false)
+        }
+
+        private fun set(now: Boolean) {
+            waiting = now
+            button.setText(if (now) R.string.pick_stop else R.string.pick)
+        }
+
+        private fun start() {
+            set(true)
+            pc().pick { place ->
+                set(false)
+                if (place != null) {
+                    onPlace(place.first, place.second)
+                } else {
+                    Toast.makeText(activity, R.string.pick_not_connected, Toast.LENGTH_LONG).show()
+                }
+                onChange()
+            }
+            onChange()
+        }
+
+        fun stop() {
+            if (!waiting) return
+            pc().stopPick()
+            set(false)
+            onChange()
+        }
+    }
+
+    /** [hint] with the picker's button next to it. */
+    private fun hintRow(hint: TextView, picker: Picker) = LinearLayout(activity).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(hint, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(picker.button, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { marginStart = dp(12) })
+    }
+
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
 
     /** Leaves [others] dp for everything else, so that the picture fits small phones too. */
     private fun pictureHeight(others: Int) = dp((activity.resources.configuration.screenHeightDp - others).coerceIn(110, 220))
 
     fun placePad(choices: List<PadChoice>, chosen: Int, spot: TouchSpot, onSave: (Int, TouchSpot) -> Unit) {
-        val spotView = SpotView(activity, spot, showRing)
-        val hint = TextView(activity)
+        val spotView = SpotView(activity, spot, ::showRing)
+        val hint = TextView(activity).apply { minLines = 2 }
+        var chosenHint = 0
+        lateinit var picker: Picker
+        picker = Picker(spotView::place) {
+            hint.setText(if (picker.waiting) R.string.pick_waiting else chosenHint)
+        }
         val placing = column(
-            hint,
+            hintRow(hint, picker),
             spotView to LinearLayout.LayoutParams(MATCH_PARENT, pictureHeight(230)).apply { topMargin = dp(8) },
             sizeBar(spotView) to null,
         )
@@ -41,7 +100,11 @@ class Placement(private val activity: Activity, private val showRing: (TouchSpot
             setOnCheckedChangeListener { _, id ->
                 val text = choices[buttons.indexOfFirst { it.id == id }].hint
                 placing.visibility = if (text != null) View.VISIBLE else View.GONE
-                if (text != null) hint.setText(text)
+                picker.stop()
+                if (text != null) {
+                    chosenHint = text
+                    hint.setText(text)
+                }
                 showRing(if (text != null) spotView.spot else null)
             }
             placing.visibility = View.GONE
@@ -79,10 +142,15 @@ class Placement(private val activity: Activity, private val showRing: (TouchSpot
         val hint = TextView(activity).apply { minLines = 2 }
         val tabs = mutableListOf<Button>()
         lateinit var remove: Button
+        lateinit var picker: Picker
         fun describe() {
             val name = TouchButtons.LABELS[chosen]
             val placed = spots[chosen] != null
-            hint.text = activity.getString(if (placed) R.string.button_touches else R.string.button_presses, name)
+            hint.text = when {
+                picker.waiting -> activity.getString(R.string.pick_waiting_button, name)
+                placed -> activity.getString(R.string.button_touches, name)
+                else -> activity.getString(R.string.button_presses, name)
+            }
             remove.isEnabled = placed
         }
         val spotView = SpotView(activity, spots[0]) { spot ->
@@ -90,6 +158,7 @@ class Placement(private val activity: Activity, private val showRing: (TouchSpot
             showRing(spot)
             describe()
         }
+        picker = Picker(spotView::place, ::describe)
         fun choose(button: Int) {
             chosen = button
             tabs.forEachIndexed { i, tab -> tab.isActivated = i == button }
@@ -112,7 +181,7 @@ class Placement(private val activity: Activity, private val showRing: (TouchSpot
             row.addView(tab, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         val dialog = open(
-            column(row, hint to null, spotView to LinearLayout.LayoutParams(MATCH_PARENT, pictureHeight(210)).apply { topMargin = dp(4) }),
+            column(row, hintRow(hint, picker) to null, spotView to LinearLayout.LayoutParams(MATCH_PARENT, pictureHeight(210)).apply { topMargin = dp(4) }),
             neutral = R.string.button_remove,
         ) { onSave(spots) }
         // Set here, not in the builder, so that it keeps the window open.
@@ -137,7 +206,10 @@ class Placement(private val activity: Activity, private val showRing: (TouchSpot
             .setPositiveButton(R.string.save) { _, _ -> onSave() }
             .setNegativeButton(R.string.cancel, null)
             .apply { if (neutral != null) setNeutralButton(neutral, null) }
-            .setOnDismissListener { showRing(null) }
+            .setOnDismissListener {
+                pc().stopPick()
+                showRing(null)
+            }
             .show()
     }
 }

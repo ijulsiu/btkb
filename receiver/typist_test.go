@@ -13,6 +13,7 @@ type recorder struct {
 	events []string
 
 	refuseTouch int
+	picked      func(x, y float64)
 }
 
 func (r *recorder) Key(scan uint16, extended, down bool) {

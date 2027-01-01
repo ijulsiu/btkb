@@ -110,4 +110,14 @@ class WifiClientTest {
         server.accept().getOutputStream().write("BTKB2".toByteArray() + ByteArray(16))
         assertEquals(WifiClient.Event.Outdated, next())
     }
+
+    /** TestPickedPlaceReachesThePhone in the receiver sends the same bytes. */
+    @Test fun reportsThePlaceTappedOnThePc() {
+        val peer = connectedPeer()
+        next(); next()
+        peer.tx.write(peer.socket.getOutputStream(), byteArrayOf(-1, -1, 0x40, 0))
+        val picked = next() as WifiClient.Event.Picked
+        assertEquals(1f, picked.x, 0.001f)
+        assertEquals(0.25f, picked.y, 0.001f)
+    }
 }
