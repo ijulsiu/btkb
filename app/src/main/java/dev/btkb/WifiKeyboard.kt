@@ -38,6 +38,10 @@ class WifiKeyboard(
     /** How long the PC takes to answer, in milliseconds. Null until known. */
     val delay get() = delays.range
 
+    /** Whether the PC plays a macro. Null until it says so, which receivers before 1.8 never do. */
+    var macroRunning: Boolean? = null
+        private set
+
     /** Follow a new address only once per attempt: a PC with two would send us in circles. */
     private var followed = false
 
@@ -84,6 +88,8 @@ class WifiKeyboard(
     fun sendCamera(report: TouchReport) = send(WifiProtocol.camera(report))
     fun sendTap(number: Int, held: Boolean, at: TouchSpot) = send(WifiProtocol.tap(number, held, at))
     fun showRing(spot: TouchSpot?) = send(WifiProtocol.ring(spot))
+    fun startMacro(macro: Macro, spots: List<TouchSpot?>) = send(WifiProtocol.macro(macro, spots))
+    fun stopMacro() = startMacro(Macro(), emptyList())
     override fun sendMedia(usage: Int) = send(WifiProtocol.media(usage))
     override fun sendText(text: String): Int {
         WifiProtocol.text(text).forEach(::send)
@@ -131,6 +137,7 @@ class WifiKeyboard(
                 failures = 0
                 followed = false
                 update(Status.CONNECTED)
+                send(WifiProtocol.askMacro())
             }
             is WifiClient.Event.Leds -> {
                 capsLock = event.capsLock
@@ -138,6 +145,10 @@ class WifiKeyboard(
             }
             is WifiClient.Event.Delay -> {
                 delays.add(event.ms)
+                onChange()
+            }
+            is WifiClient.Event.Macro -> {
+                macroRunning = event.running
                 onChange()
             }
             is WifiClient.Event.Picked -> picked(event.x to event.y)
@@ -186,6 +197,7 @@ class WifiKeyboard(
         if (newStatus != Status.CONNECTED) {
             capsLock = false
             delays.clear()
+            macroRunning = null
         }
         onChange()
         if (newStatus != Status.CONNECTED) picked(null)

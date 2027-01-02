@@ -138,7 +138,7 @@ class WifiKeyboardTest {
         assertTrue(client.sent.isEmpty())
         client.onEvent(WifiClient.Event.Connected)
         keyboard.sendMedia(0xE9)
-        assertEquals(1, client.sent.size)
+        assertEquals(1, client.sent.count { it[0] == 3.toByte() })
     }
 
     @Test fun notPairedDoesNothing() {
@@ -184,5 +184,21 @@ class WifiKeyboardTest {
         assertEquals(7..7, keyboard.delay)
         lose()
         assertEquals(null, keyboard.delay)
+    }
+
+    @Test fun macroStateComesFromThePc() {
+        connected()
+        assertEquals("asks on connecting", listOf<Byte>(11, 0), client.sent.single().toList())
+        assertEquals("older receivers never answer", null, keyboard.macroRunning)
+        client.onEvent(WifiClient.Event.Macro(true))
+        assertEquals(true, keyboard.macroRunning)
+        lose()
+        assertEquals(null, keyboard.macroRunning)
+    }
+
+    @Test fun stoppingTheMacroSendsNoSteps() {
+        connected()
+        keyboard.stopMacro()
+        assertEquals(listOf<Byte>(11, 0, 0), client.sent.last().toList())
     }
 }

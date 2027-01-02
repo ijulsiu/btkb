@@ -46,7 +46,7 @@ func openTarget(t *testing.T) *target {
 	go func() {
 		runtime.LockOSThread()
 		instance, _, _ := procGetModuleHandle.Call(0)
-		name, _ := syscall.UTF16PtrFromString("btkb-test")
+		name, _ := syscall.UTF16PtrFromString("btkb-test-" + t.Name()) // a class keeps its first wndProc
 		class := windowClass{instance: instance, className: name}
 		class.wndProc = syscall.NewCallback(func(hwnd, msg, wparam, lparam uintptr) uintptr {
 			switch uint32(msg) {

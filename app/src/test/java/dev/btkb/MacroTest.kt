@@ -1,0 +1,63 @@
+package dev.btkb
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MacroTest {
+    private val spot = TouchSpot(1f, 0f, 0.04f)
+    private val noSpots = List<TouchSpot?>(TouchButtons.COUNT) { null }
+
+    private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+
+    @Test fun survivesSaving() {
+        val macro = Macro(listOf(Macro.Step(0, 500), Macro.Step(12, 60_000)), times = 7)
+        assertEquals(macro, Macro.parse(macro.format()))
+        assertEquals(Macro(), Macro.parse(Macro().format()))
+    }
+
+    @Test fun brokenOrMissingMacroIsEmpty() {
+        listOf(null, "", "x", "0;99 500", "0;1", "-1;1 500").forEach { assertTrue("$it", Macro.parse(it).steps.isEmpty()) }
+    }
+
+    @Test fun waitIsTypedInSeconds() {
+        assertEquals(500, Macro.parseWait("0.5"))
+        assertEquals(1500, Macro.parseWait("1,5"))
+        assertEquals(Macro.MIN_WAIT, Macro.parseWait("0"))
+        assertEquals(Macro.MAX_WAIT, Macro.parseWait("99999"))
+        assertNull(Macro.parseWait(""))
+        assertNull(Macro.parseWait("."))
+    }
+
+    @Test fun waitIsShownWithoutNeedlessZeros() {
+        assertEquals(listOf("0.05", "0.5", "2", "1.25"), listOf(50, 500, 2000, 1250).map(Macro::formatWait))
+    }
+
+    @Test fun placedButtonsTouchAndOthersPressTheirKey() {
+        val spots = noSpots.toMutableList().also { it[1] = spot }
+        val macro = Macro(listOf(Macro.Step(1, 500), Macro.Step(0, 2560)), times = 300)
+        assertArrayEquals(
+            bytes(11, 1, 0x2C, 0, 0xFF, 0xFF, 0, 0, 0, 50, 0x2B, 0, 0, 0, 0, 1, 0),
+            WifiProtocol.macro(macro, spots),
+        )
+    }
+
+    @Test fun volumeKeyWithoutAPlaceIsLeftOut() {
+        val macro = Macro(listOf(Macro.Step(TouchButtons.VOLUME_UP, 500)))
+        assertArrayEquals(bytes(11, 0, 0), WifiProtocol.macro(macro, noSpots))
+    }
+
+    @Test fun theLongestMacroFitsAFrame() {
+        val macro = Macro(List(Macro.MAX_STEPS) { Macro.Step(1, 500) })
+        assertTrue(WifiProtocol.macro(macro, noSpots).size + 16 <= 255)
+    }
+
+    @Test fun stateIsToldApartFromPings() {
+        assertEquals(true, WifiProtocol.macroState(bytes(11, 1)))
+        assertEquals(false, WifiProtocol.macroState(bytes(11, 0)))
+        assertNull(WifiProtocol.macroState(bytes(10, 1)))
+        assertNull(WifiProtocol.macroState(bytes(11)))
+    }
+}

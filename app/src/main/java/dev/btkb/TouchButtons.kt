@@ -53,6 +53,9 @@ class TouchButtons(
         /** HID usages of Tab, 1 to 9 and 0. */
         private val KEYS = listOf(0x2B) + (0x1E..0x27)
 
+        /** The key that [button] presses without a place. Volume keys have none. */
+        fun key(button: Int) = KEYS.getOrNull(button)
+
         /** How large the ring is that shows a button's place. */
         const val RING_SIZE = 0.04f
 

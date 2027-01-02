@@ -64,7 +64,9 @@ Games with controls on the screen can be played by touch instead. Under **More**
 
 While you place something, the PC shows a ring at that spot on its main screen. **Tap on PC** is more exact: the PC's screen dims, and the next tap on it sets the place. The game does not get that tap. Games in exclusive fullscreen may hide both; use borderless or windowed mode then.
 
-Each game can have its own places and camera speed. The button between the pads shows the game in use. Tap it to switch, or to add, rename or delete one.
+Each game can have its own places, macro and camera speed. The button between the pads shows the game in use. Tap it to switch, or to add, rename or delete one.
+
+**More > Macro** lines up buttons that the PC then presses by itself. Tap the buttons in order, type the wait after each, and choose how many times to repeat. **Start macro** appears between the pads. The receiver plays the macro, so it goes on when you close the app or lose the connection. To stop it, tap **Stop macro** on the phone, or right-click the tray icon on the PC and choose **Stop macro**. Choosing a place on the PC, a new code and exiting the receiver stop it too. Many online games forbid macros and ban accounts for them, so check the rules of yours first.
 
 Over Wi-Fi, the delay next to the PC's name is how long the PC takes to answer, there and back. A range such as "6 to 140 ms" means that some answers in the last ten seconds were late.
 

@@ -25,6 +25,8 @@ class WifiClient(
         data class Picked(val x: Float, val y: Float) : Event
         /** The PC answered after this long, or has not answered for this long. */
         data class Delay(val ms: Int) : Event
+        /** A macro started or ended on the PC. */
+        data class Macro(val running: Boolean) : Event
         data object WrongCode : Event
         data object Outdated : Event
         data object Lost : Event
@@ -98,7 +100,11 @@ class WifiClient(
             if (answered != null) {
                 pingAnswered(answered)
             } else {
-                report(WifiProtocol.place(message) ?: Event.Leds(HidReport.capsLock(message)))
+                report(
+                    WifiProtocol.place(message)
+                        ?: WifiProtocol.macroState(message)?.let(Event::Macro)
+                        ?: Event.Leds(HidReport.capsLock(message)),
+                )
             }
         }
     }

@@ -52,6 +52,7 @@ class MainActivity : Activity() {
     private lateinit var padsView: PadsView
     private lateinit var buttonRow: TouchButtonRow
     private lateinit var gameButton: Button
+    private lateinit var macroButton: Button
     private lateinit var padsPanel: View
 
     /** Shared by the move pad and the buttons above it, which can be held together. */
@@ -232,6 +233,7 @@ class MainActivity : Activity() {
         val cameraSpot = TouchSpot.parseOrNull(prefs.getString(games.key(CAMERA_SPOT), null)) ?: TouchSpot.CAMERA
         gameButton.text = games.current.name
         gameButton.visibility = visibleIf(useWifi)
+        updateMacroButton()
         padsView.use(
             if (movesByTouch) TouchStick(moveSpot(), wifi::sendTouch) else MovePad(moveKeys),
             if (movesByTouch) R.string.pad_move_touch else R.string.pad_move,
@@ -271,10 +273,36 @@ class MainActivity : Activity() {
         show(Panel.PADS)
     }
 
-    private fun placeButtons() = placement.placeButtons(TouchButtons.parse(prefs.getString(games.key(BUTTON_SPOTS), null))) { spots ->
+    private fun placeButtons() = placement.placeButtons(buttonSpots()) { spots ->
         prefs.edit().putString(games.key(BUTTON_SPOTS), TouchButtons.format(spots)).apply()
         show(Panel.PADS)
     }
+
+    private fun buttonSpots() = TouchButtons.parse(prefs.getString(games.key(BUTTON_SPOTS), null))
+
+    private fun macro() = Macro.parse(prefs.getString(games.key(MACRO), null))
+
+    private fun editMacro() = MacroWindow(this, macro(), buttonSpots()).show { macro ->
+        prefs.edit().putString(games.key(MACRO), macro.format()).apply()
+        show(Panel.PADS)
+    }
+
+    private fun updateMacroButton() {
+        val running = useWifi && wifi.macroRunning == true
+        macroButton.setText(if (running) R.string.macro_stop else R.string.macro_start)
+        macroButton.visibility = visibleIf(running || useWifi && macro().steps.isNotEmpty())
+    }
+
+    private fun toggleMacro() {
+        when {
+            wifi.status != Status.CONNECTED -> toast(R.string.pick_not_connected)
+            wifi.macroRunning == null -> toast(R.string.macro_old_receiver)
+            wifi.macroRunning == true -> wifi.stopMacro()
+            else -> wifi.startMacro(macro(), buttonSpots())
+        }
+    }
+
+    private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private fun cameraSpeed() =
         CameraSpeed.entries.find { it.name == prefs.getString(games.key(CAMERA_SPEED), null) } ?: CameraSpeed.NORMAL
@@ -405,6 +433,7 @@ class MainActivity : Activity() {
                 add(getString(R.string.move_pad)) { chooseMovePad() }
                 add(getString(R.string.camera_pad)) { chooseCameraPad() }
                 add(getString(R.string.touch_buttons)) { placeButtons() }
+                add(getString(R.string.macro)) { editMacro() }
             }
             add(getString(R.string.camera_speed)) { chooseCameraSpeed() }
             add(getString(R.string.sticky), prefs.getBoolean(STICKY, true)) { toggle(STICKY) }
@@ -623,6 +652,7 @@ class MainActivity : Activity() {
         touchpadView.connected = connected
         padsView.connected = connected
         buttonRow.connected = connected
+        updateMacroButton()
         shortcutButtons.forEach { it.isActivated = connected }
     }
 
@@ -658,25 +688,35 @@ class MainActivity : Activity() {
         }
     }
 
+    /** A button between the pads. */
+    private fun middleButton(action: () -> Unit) = Button(this, null, 0).apply {
+        gravity = Gravity.CENTER
+        maxWidth = dp(200)
+        setSingleLine()
+        ellipsize = TextUtils.TruncateAt.END
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE)
+        setPadding(dp(16), 0, dp(16), 0) // the background brings its own
+        setTextColor(Style.textColors(Look.INK, Look.TEXT))
+        setOnClickListener { action() }
+    }
+
     private fun buildLayout(): View {
         keyboardView = KeyboardView(this) { link?.sendKeys(it) }
         touchpadView = TouchpadView(this) { link?.sendMouse(it) }
         padsView = PadsView(this)
         buttonRow = TouchButtonRow(this, touchButtons)
-        gameButton = Button(this, null, 0).apply {
-            gravity = Gravity.CENTER
-            maxWidth = dp(200)
-            setSingleLine()
-            ellipsize = TextUtils.TruncateAt.END
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE)
-            setPadding(dp(16), 0, dp(16), 0) // the background brings its own
-            setTextColor(Style.textColors(Look.INK, Look.TEXT))
-            setOnClickListener { chooseGame() }
+        gameButton = middleButton { chooseGame() }
+        macroButton = middleButton { toggleMacro() }
+        val middle = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(gameButton, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)))
+            addView(macroButton, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)))
         }
         val padsWithGame = FrameLayout(this).apply {
             addView(padsView)
-            addView(gameButton, FrameLayout.LayoutParams(WRAP_CONTENT, dp(48), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            addView(middle, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         }
         padsPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -823,9 +863,10 @@ class MainActivity : Activity() {
         const val CAMERA_MODE = "camera_mode"
         const val CAMERA_SPOT = "camera_spot"
         const val BUTTON_SPOTS = "button_spots"
+        const val MACRO = "macro"
 
         /** What each game keeps for itself. */
-        val GAME_SETTINGS = listOf(MOVE_BY_TOUCH, TOUCH_SPOT, CAMERA_MODE, CAMERA_SPOT, CAMERA_SPEED, BUTTON_SPOTS)
+        val GAME_SETTINGS = listOf(MOVE_BY_TOUCH, TOUCH_SPOT, CAMERA_MODE, CAMERA_SPOT, CAMERA_SPEED, BUTTON_SPOTS, MACRO)
         const val GAMES = "games"
         const val GAME = "game"
 
