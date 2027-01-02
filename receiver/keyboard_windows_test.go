@@ -15,11 +15,12 @@ func TestWindowsKeyboardStaysAwayWhileConnected(t *testing.T) {
 		t.Skip("BTKB_TOUCH_KEYBOARD is not set")
 	}
 	const topmost, visibleWindow = 0x8, 0x90000000
+	const notepad = 0x90CF0004 // a framed window with several lines
 	ready := make(chan uintptr)
 	go func() {
 		runtime.LockOSThread()
 		procCreateWindow.Call(topmost, utf16Ptr("BUTTON"), utf16Ptr("elsewhere"), visibleWindow, 700, 50, 300, 300, 0, 0, 0, 0)
-		field, _, _ := procCreateWindow.Call(topmost, utf16Ptr("EDIT"), utf16Ptr("text"), visibleWindow, 50, 50, 600, 300, 0, 0, 0, 0)
+		field, _, _ := procCreateWindow.Call(topmost, utf16Ptr("EDIT"), utf16Ptr("text"), notepad, 50, 50, 600, 300, 0, 0, 0, 0)
 		ready <- field
 		var m message
 		for {

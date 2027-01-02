@@ -21,9 +21,12 @@ jobs:
         with:
           go-version-file: receiver/go.mod
           cache: false
-      - name: Close the welcome screen, which covers the desktop
+      - name: Close the welcome screen and allow the touch keyboard
         if: matrix.os == 'windows-11-arm'
         run: |
+          # "Always", because this machine has a keyboard attached.
+          reg add HKCU\Software\Microsoft\TabletTip\1.7 /v TouchKeyboardTapInvoke /t REG_DWORD /d 2 /f
+          reg add HKCU\Software\Microsoft\TabletTip\1.7 /v EnableDesktopModeAutoInvoke /t REG_DWORD /d 1 /f
           Stop-Process -Force -ErrorAction SilentlyContinue -Name WWAHost, CloudExperienceHostBroker, UserOOBEBroker, WebExperienceHostApp
           Start-Sleep 10
           (New-Object -ComObject WScript.Shell).SendKeys('{ESC}') # the Start menu opens next
@@ -35,9 +38,6 @@ jobs:
       - name: Touch keyboard
         if: ${{ !cancelled() && matrix.os == 'windows-11-arm' }}
         run: |
-          # "Always", because this machine has a keyboard attached. Starting TabTip opens it once.
-          reg add HKCU\Software\Microsoft\TabletTip\1.7 /v TouchKeyboardTapInvoke /t REG_DWORD /d 2 /f
-          reg add HKCU\Software\Microsoft\TabletTip\1.7 /v EnableDesktopModeAutoInvoke /t REG_DWORD /d 1 /f
           Start-Process "C:\Program Files\Common Files\microsoft shared\ink\TabTip.exe"
           Start-Sleep 3
           go test -v -count=1 -run WindowsKeyboard .
