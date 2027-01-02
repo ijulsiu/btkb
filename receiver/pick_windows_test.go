@@ -1,10 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"os"
+	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestWindowsPicksATappedPlace(t *testing.T) {
@@ -65,7 +68,7 @@ func TestWindowsPicksATappedPlace(t *testing.T) {
 				t.Error("one tap counted twice")
 			}
 			if after, _, _ := foreground.Call(); after != before {
-				t.Error("took the focus from the game")
+				t.Errorf("the focus went from %s to %s", className(before), className(after))
 			}
 		})
 	}
@@ -75,6 +78,12 @@ func TestWindowsPicksATappedPlace(t *testing.T) {
 	if visible() {
 		t.Error("stays after the stop")
 	}
+}
+
+func className(hwnd uintptr) string {
+	var name [100]uint16
+	user32.NewProc("GetClassNameW").Call(hwnd, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)))
+	return fmt.Sprintf("%q", syscall.UTF16ToString(name[:]))
 }
 
 func TestWindowsShowsTheGameWhilePicking(t *testing.T) {
