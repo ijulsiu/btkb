@@ -16,7 +16,6 @@ func TestWindowsPicksATappedPlace(t *testing.T) {
 		t.Skip("needs a Windows desktop")
 	}
 	out := &windowsInjector{}
-	foreground := user32.NewProc("GetForegroundWindow")
 	visible := func() bool {
 		v, _, _ := user32.NewProc("IsWindowVisible").Call(pickHandle())
 		return v != 0
@@ -44,7 +43,7 @@ func TestWindowsPicksATappedPlace(t *testing.T) {
 	}
 	for name, tap := range taps {
 		t.Run(name, func(t *testing.T) {
-			before, _, _ := foreground.Call()
+			before := focused()
 			got := make(chan touchPoint, 2)
 			out.StartPick(func(x, y float64) { got <- touchPoint{x: x, y: y} })
 			time.Sleep(500 * time.Millisecond)
@@ -67,9 +66,7 @@ func TestWindowsPicksATappedPlace(t *testing.T) {
 			if len(got) > 0 {
 				t.Error("one tap counted twice")
 			}
-			if after, _, _ := foreground.Call(); after != before {
-				t.Errorf("the focus went from %s to %s", className(before), className(after))
-			}
+			checkFocus(t, before)
 		})
 	}
 	out.StartPick(func(x, y float64) { t.Error("picked after the stop") })
@@ -80,13 +77,27 @@ func TestWindowsPicksATappedPlace(t *testing.T) {
 	}
 }
 
-// className also tells when the window belongs to this program.
+// checkFocus fails when this program has the focus now, or the window that had it before lost
+// it. Without one before, any other program may get it: on a PC that has just started, one does.
+func checkFocus(t *testing.T, before uintptr) {
+	t.Helper()
+	after := focused()
+	var process uint32
+	user32.NewProc("GetWindowThreadProcessId").Call(after, uintptr(unsafe.Pointer(&process)))
+	if ours := int(process) == os.Getpid(); ours || before != 0 && after != before {
+		t.Errorf("the focus went from %s to %s, of this program: %v", className(before), className(after), ours)
+	}
+}
+
+func focused() uintptr {
+	hwnd, _, _ := user32.NewProc("GetForegroundWindow").Call()
+	return hwnd
+}
+
 func className(hwnd uintptr) string {
 	var name [100]uint16
 	user32.NewProc("GetClassNameW").Call(hwnd, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)))
-	var process uint32
-	user32.NewProc("GetWindowThreadProcessId").Call(hwnd, uintptr(unsafe.Pointer(&process)))
-	return fmt.Sprintf("%q of process %d (this is %d)", syscall.UTF16ToString(name[:]), process, os.Getpid())
+	return fmt.Sprintf("%q", syscall.UTF16ToString(name[:]))
 }
 
 func TestWindowsShowsTheGameWhilePicking(t *testing.T) {

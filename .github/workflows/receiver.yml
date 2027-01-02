@@ -13,8 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-11-arm]
-        copy: [1, 2, 3, 4, 5, 6]
+        os: [windows-latest, windows-11-arm]
+        copy: [1, 2, 3, 4, broken]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +32,14 @@ jobs:
           Start-Sleep 10
           (New-Object -ComObject WScript.Shell).SendKeys('{ESC}') # the Start menu opens next
           Start-Sleep 2
+      - name: Break the overlay windows
+        if: matrix.copy == 'broken'
+        shell: bash
+        working-directory: receiver
+        run: |
+          sed -i 's/showInactive     = 0x10 | 0x40/showInactive     = 0x40/; s/ | 0x8000000$//' ring_windows.go
+          sed -i 's/ | 0x8000000$//' pick_windows.go
+          git diff --stat
       - run: go test -v -count=1 ./...
         working-directory: receiver
         env:

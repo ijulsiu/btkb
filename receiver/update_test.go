@@ -137,12 +137,13 @@ func TestRunningProgramReplacesItself(t *testing.T) {
 		{"renamed" + suffix(), "renamed" + suffix()},
 	} {
 		t.Run(c.before, func(t *testing.T) {
-			t.Parallel()
 			dir := t.TempDir()
 			old := filepath.Join(dir, c.before)
 			if err := os.WriteFile(old, program, 0o700); err != nil {
 				t.Fatal(err)
 			}
+			// Only now: starting a program while another is written makes that one busy on Linux.
+			t.Parallel()
 			run := exec.Command(old)
 			run.Env = append(os.Environ(), "BTKB_UPDATE_TO="+self)
 			if out, err := run.CombinedOutput(); err != nil {

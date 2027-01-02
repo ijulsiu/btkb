@@ -13,7 +13,6 @@ func TestWindowsShowsTheRing(t *testing.T) {
 	}
 	getPixel := gdi32.NewProc("GetPixel")
 	windowFromPoint := user32.NewProc("WindowFromPoint")
-	foreground := user32.NewProc("GetForegroundWindow")
 	w, _, _ := procGetSystemMetrics.Call(screenWidth)
 	h, _, _ := procGetSystemMetrics.Call(screenHeight)
 	white := func(x, y int32) bool {
@@ -22,7 +21,7 @@ func TestWindowsShowsTheRing(t *testing.T) {
 		color, _, _ := getPixel.Call(dc, uintptr(x), uintptr(y))
 		return uint32(color) == 0xFFFFFF
 	}
-	before, _, _ := foreground.Call()
+	before := focused()
 	out := &windowsInjector{}
 	for _, at := range []touchPoint{{x: 0.25, y: 0.5}, {x: 0.7, y: 0.4}, {x: 0, y: 1}} {
 		out.ShowRing(at, 0.2)
@@ -42,9 +41,7 @@ func TestWindowsShowsTheRing(t *testing.T) {
 			t.Error("the ring catches clicks and touches")
 		}
 	}
-	if after, _, _ := foreground.Call(); after != before {
-		t.Errorf("the focus went from %s to %s", className(before), className(after))
-	}
+	checkFocus(t, before)
 	out.HideRing()
 	time.Sleep(300 * time.Millisecond)
 	if visible, _, _ := user32.NewProc("IsWindowVisible").Call(ringHandle()); visible != 0 {
