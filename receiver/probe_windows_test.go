@@ -23,6 +23,7 @@ func TestProbeTouchKeyboard(t *testing.T) {
 	go func() {
 		runtime.LockOSThread()
 		h, _, _ := procCreateWindow.Call(8, utf16Ptr("EDIT"), utf16Ptr("type here"), 0x90CF0004, 50, 50, 600, 300, 0, 0, 0, 0)
+		procCreateWindow.Call(8, utf16Ptr("BUTTON"), utf16Ptr("elsewhere"), 0x90000000, 700, 50, 300, 300, 0, 0, 0, 0)
 		ready <- h
 		var m message
 		for {
@@ -96,11 +97,12 @@ func TestProbeTouchKeyboard(t *testing.T) {
 		exec.Command("reg", "add", key, "/v", name, "/t", "REG_DWORD", "/d", v, "/f").Run()
 	}
 	try := func(label string) {
+		tap(850, 200)
+		time.Sleep(1500 * time.Millisecond)
 		if visible() {
 			toggle()
+			time.Sleep(1500 * time.Millisecond)
 		}
-		tap(900, 300)
-		time.Sleep(2 * time.Second)
 		before := visible()
 		tap(200, 200)
 		time.Sleep(3 * time.Second)
