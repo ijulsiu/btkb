@@ -90,15 +90,28 @@ func TestProbeTouchKeyboard(t *testing.T) {
 	run("cmd", "/c", "start", "", tip)
 	time.Sleep(3 * time.Second)
 	t.Log("after starting TabTip", where())
-	tap(900, 500)
-	time.Sleep(time.Second)
-	tap(200, 200)
-	time.Sleep(4 * time.Second)
-	t.Log("after the tap", where())
-	shot("tap")
-	toggle()
-	time.Sleep(4 * time.Second)
-	t.Log("after toggle", where())
-	shot("toggle")
-	run("powershell", "-c", `Get-Process TabTip,TextInputHost -ErrorAction SilentlyContinue | Format-Table Name,Id`)
+	visible := func() bool { return where() != "0 [0 0 0 0]" }
+	set := func(name, v string) {
+		exec.Command("reg", "add", key, "/v", name, "/t", "REG_DWORD", "/d", v, "/f").Run()
+	}
+	try := func(label string) {
+		if visible() {
+			toggle()
+		}
+		tap(900, 300)
+		time.Sleep(2 * time.Second)
+		before := visible()
+		tap(200, 200)
+		time.Sleep(3 * time.Second)
+		t.Logf("TRY %s: before %v, after the tap %v", label, before, visible())
+	}
+	for n, c := range [][2]string{{"2", "1"}, {"0", "1"}, {"0", "0"}, {"2", "0"}, {"1", "0"}, {"2", "1"}, {"0", "0"}, {"2", "1"}} {
+		set("TouchKeyboardTapInvoke", c[0])
+		set("EnableDesktopModeAutoInvoke", c[1])
+		time.Sleep(500 * time.Millisecond)
+		try("tap=" + c[0] + " auto=" + c[1])
+		if n < 2 {
+			shot(fmt.Sprintf("try%d", n))
+		}
+	}
 }
