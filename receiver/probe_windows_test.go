@@ -64,21 +64,41 @@ func TestProbeTouchKeyboard(t *testing.T) {
 		t.Logf("%v: %s %v", args[1:], out, err)
 	}
 	key := `HKCU\Software\Microsoft\TabletTip\1.7`
-	run("reg", "query", key)
-	run("cmd", "/c", "ver")
-	run("tasklist", "/fi", "imagename eq TextInputHost.exe")
-	run("cmd", "/c", `dir "C:\Program Files\Common Files\microsoft shared\ink\TabTip.exe"`)
-	t.Log("screen", w, h)
-	for i, v := range []string{"none", "2", "1", "0", "2", "0", "2"} {
-		if v != "none" {
-			run("reg", "add", key, "/v", "TouchKeyboardTapInvoke", "/t", "REG_DWORD", "/d", v, "/f")
-		}
-		tap(900, 500)
-		time.Sleep(1500 * time.Millisecond)
-		before := where()
-		tap(200, 200)
-		time.Sleep(4 * time.Second)
-		t.Logf("VALUE %s: before %s, after the tap %s", v, before, where())
-		exec.Command("powershell", "-c", fmt.Sprintf(`Add-Type -A System.Windows.Forms,System.Drawing;$b=New-Object Drawing.Bitmap %d,%d;[Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size);$b.Save("$env:GITHUB_WORKSPACE\shot%d-%s.png")`, w, h, i, v)).Run()
+	shot := func(name string) {
+		out, _ := exec.Command("powershell", "-c", fmt.Sprintf(`Add-Type -A System.Windows.Forms,System.Drawing;$b=New-Object Drawing.Bitmap %d,%d;[Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size);$c=New-Object Drawing.Bitmap $b,640,480;$m=New-Object IO.MemoryStream;$c.Save($m,[Drawing.Imaging.ImageFormat]::Jpeg);[Convert]::ToBase64String($m.ToArray())`, w, h)).Output()
+		fmt.Printf("\nSHOT %s %s\n", name, out)
 	}
+	tip := `C:\Program Files\Common Files\microsoft shared\ink\TabTip.exe`
+	_, err := os.Stat(tip)
+	t.Log("TabTip", err)
+	run("powershell", "-c", `Get-Service TabletInputService,TextInputManagementService -ErrorAction SilentlyContinue | Format-Table Name,Status; Get-Process explorer,ctfmon,TabTip,TextInputHost,ShellExperienceHost,StartMenuExperienceHost -ErrorAction SilentlyContinue | Format-Table Name,Id,SessionId; (Get-Process -Id $PID).SessionId; query user`)
+	shot("start")
+	clsidTip := guid(0x4CE576FA, 0x83DC, 0x4F88, [8]byte{0x95, 0x1C, 0x9D, 0x07, 0x82, 0xB4, 0xE3, 0x76})
+	iidTip := guid(0x37C994E7, 0x432B, 0x4834, [8]byte{0xA2, 0xF7, 0xDC, 0xE1, 0xF1, 0x3B, 0x83, 0x4B})
+	toggle := func() {
+		var inv **[4]uintptr
+		r, _, _ := ole.NewProc("CoCreateInstance").Call(uintptr(unsafe.Pointer(&clsidTip)), 0, 5, uintptr(unsafe.Pointer(&iidTip)), uintptr(unsafe.Pointer(&inv)))
+		var r2 uintptr = 1
+		if r == 0 {
+			desk, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("GetDesktopWindow").Call()
+			r2, _, _ = syscall.SyscallN((**inv)[3], uintptr(unsafe.Pointer(inv)), desk)
+		}
+		t.Logf("toggle %x %x", r, r2)
+	}
+	run("reg", "add", key, "/v", "TouchKeyboardTapInvoke", "/t", "REG_DWORD", "/d", "2", "/f")
+	run("reg", "add", key, "/v", "EnableDesktopModeAutoInvoke", "/t", "REG_DWORD", "/d", "1", "/f")
+	run("cmd", "/c", "start", "", tip)
+	time.Sleep(3 * time.Second)
+	t.Log("after starting TabTip", where())
+	tap(900, 500)
+	time.Sleep(time.Second)
+	tap(200, 200)
+	time.Sleep(4 * time.Second)
+	t.Log("after the tap", where())
+	shot("tap")
+	toggle()
+	time.Sleep(4 * time.Second)
+	t.Log("after toggle", where())
+	shot("toggle")
+	run("powershell", "-c", `Get-Process TabTip,TextInputHost -ErrorAction SilentlyContinue | Format-Table Name,Id`)
 }
