@@ -69,6 +69,7 @@ func TestProbeTouchKeyboard(t *testing.T) {
 		fmt.Printf("\nSHOT %s %s\n", name, out)
 	}
 	tip := `C:\Program Files\Common Files\microsoft shared\ink\TabTip.exe`
+	run("powershell", "-c", `Get-Process | Where-Object MainWindowTitle | Format-Table Name,Id,MainWindowTitle; Stop-Process -Force -ErrorAction SilentlyContinue -Name WWAHost,CloudExperienceHostBroker,UserOOBEBroker,WebExperienceHostApp,WebExperienceHost,msoobe,FirstLogonAnim; Start-Sleep 3; Get-Process | Where-Object {$_.SessionId -eq 2} | ForEach-Object Name | Sort-Object -Unique | Join-String -Separator ' '; (Get-Process | Where-Object {$_.SessionId -eq 2}).Name -join ' '`)
 	_, err := os.Stat(tip)
 	t.Log("TabTip", err)
 	run("powershell", "-c", `Get-Service TabletInputService,TextInputManagementService -ErrorAction SilentlyContinue | Format-Table Name,Status; Get-Process explorer,ctfmon,TabTip,TextInputHost,ShellExperienceHost,StartMenuExperienceHost -ErrorAction SilentlyContinue | Format-Table Name,Id,SessionId; (Get-Process -Id $PID).SessionId; query user`)
