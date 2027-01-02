@@ -42,7 +42,8 @@ class WifiKeyboard(
     var macroRunning: Boolean? = null
         private set
 
-    var macrosCanMove = false
+    /** The highest [Macro.level] the PC can play. */
+    var macroLevel = 0
         private set
 
     /** Follow a new address only once per attempt: a PC with two would send us in circles. */
@@ -93,7 +94,7 @@ class WifiKeyboard(
     fun showRing(spot: TouchSpot?) = send(WifiProtocol.ring(spot))
     /** Without a [moveSpot], moving presses W, A, S and D. */
     fun startMacro(macro: Macro, spots: List<TouchSpot?>, moveSpot: TouchSpot?) {
-        if (macro.moves) send(WifiProtocol.macroPlace(moveSpot))
+        if (macro.steps.any { it is Macro.Move }) send(WifiProtocol.macroPlace(moveSpot))
         send(WifiProtocol.macro(macro, spots))
     }
 
@@ -146,7 +147,7 @@ class WifiKeyboard(
                 followed = false
                 update(Status.CONNECTED)
                 send(WifiProtocol.askMacro())
-                send(WifiProtocol.askMacrosCanMove())
+                send(WifiProtocol.askMacroLevel())
             }
             is WifiClient.Event.Leds -> {
                 capsLock = event.capsLock
@@ -160,7 +161,7 @@ class WifiKeyboard(
                 macroRunning = event.running
                 onChange()
             }
-            WifiClient.Event.MacrosCanMove -> macrosCanMove = true
+            is WifiClient.Event.MacroLevel -> macroLevel = event.level
             is WifiClient.Event.Picked -> picked(event.x to event.y)
             WifiClient.Event.WrongCode -> update(Status.WRONG_CODE)
             WifiClient.Event.Outdated -> update(Status.OUTDATED)
@@ -208,7 +209,7 @@ class WifiKeyboard(
             capsLock = false
             delays.clear()
             macroRunning = null
-            macrosCanMove = false
+            macroLevel = 0
         }
         onChange()
         if (newStatus != Status.CONNECTED) picked(null)

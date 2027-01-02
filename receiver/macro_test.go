@@ -246,11 +246,53 @@ func TestStoppedMoveLetsGoOfEveryKey(t *testing.T) {
 	expect(t, r, "+11", "+20", "-11", "-20")
 }
 
-func TestPhoneLearnsThatMacrosCanMove(t *testing.T) {
+func TestPhoneLearnsWhatMacrosCanDo(t *testing.T) {
 	ty := newTypist(&recorder{})
 	states := macroStates(ty)
 	ty.Handle([]byte{msgMacroPlace, 0})
-	if got := <-states; got != string([]byte{msgMacroPlace, 1}) {
+	if got := <-states; got != string([]byte{msgMacroPlace, 2}) {
 		t.Errorf("% x", got)
+	}
+}
+
+// group repeats the steps after it, up to the next group.
+func group(times uint16) [4]uint16 { return [4]uint16{0xF8, times, 0, 0} }
+
+func TestMacroRepeatsEachGroupByItself(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	states := macroStates(ty)
+	// The last group is empty. The first step comes before any group, so it plays once a round.
+	ty.Handle(macroMessage(2, moveStep(1, 5, 1), group(3), tabStep, group(1), moveStep(2, 5, 1), group(5)))
+	wantState(t, states, 1)
+	wantState(t, states, 0)
+	once := "+11 +20 -11 -20 +0F -0F +0F -0F +0F -0F +20 -20"
+	if got := strings.Join(r.take(), " "); got != once+" "+once {
+		t.Errorf("got  %s\nwant %s twice", got, once)
+	}
+}
+
+func TestStopEndsAGroupInTheMiddle(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	ty.Handle(macroMessage(1, group(9999), tabStep))
+	time.Sleep(250 * time.Millisecond)
+	ty.StopMacro()
+	r.take()
+	time.Sleep(250 * time.Millisecond)
+	if got := r.take(); len(got) != 0 {
+		t.Errorf("went on: %q", got)
+	}
+}
+
+func TestMacroOfEmptyOrBrokenGroupsPlaysNothing(t *testing.T) {
+	ty := newTypist(&recorder{})
+	ty.Handle(macroMessage(0, group(2), group(3)))
+	if ty.macroRunning() {
+		t.Error("nothing to play")
+	}
+	ty.Handle(macroMessage(0, group(0), tabStep))
+	if ty.macroRunning() {
+		t.Error("a group cannot go on without end")
 	}
 }

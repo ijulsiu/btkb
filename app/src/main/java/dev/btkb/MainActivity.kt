@@ -322,7 +322,7 @@ class MainActivity : Activity() {
         when {
             wifi.status != Status.CONNECTED -> toast(R.string.pick_not_connected)
             wifi.macroRunning == true -> wifi.stopMacro()
-            wifi.macroRunning == null || macro.moves && !wifi.macrosCanMove -> toast(R.string.macro_old_receiver)
+            wifi.macroRunning == null || macro.level > wifi.macroLevel -> toast(R.string.macro_old_receiver)
             else -> wifi.startMacro(macro, buttonSpots(), if (movesByTouch()) moveSpot() else null)
         }
     }

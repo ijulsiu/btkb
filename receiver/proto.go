@@ -35,15 +35,16 @@ import (
 //	msgPick:  1 to ask for a tap on the PC's screen, 0 to stop asking. The PC answers with
 //	          the place, as uint16 x and y
 //	msgPing:  a byte that the PC sends back at once, with the same type in front
-//	msgMacro: uint16 how often to repeat (0 = until stopped), then up to 30 steps: a HID usage,
+//	msgMacro: uint16 how often to repeat (0 = until stopped), then up to 33 steps: a HID usage,
 //	          or 0 for a touch, uint16 x and y as in msgTouch, and uint16 the wait after it
 //	          in 10 ms. No steps stop the macro. The PC plays it without the phone. A single
 //	          byte asks for the state. The PC answers with the type and 1 while one runs,
 //	          and again whenever that changes. Instead of a usage, 0xF0 to 0xF7 move up and then
-//	          clockwise in eighths of a turn. Such a step has the time to hold, in 10 ms, for x
+//	          clockwise in eighths of a turn. Such a step has the time to hold, in 10 ms, for x.
+//	          0xF8 is no step: it begins a group, which repeats x times before the next one
 //	msgMacroPlace: x, y and size as in msgTouch of the joystick that later macros move, or a
-//	          size of 0 for the keys W, A, S and D. A single byte asks whether macros can move.
-//	          The PC answers with the type and 1
+//	          size of 0 for the keys W, A, S and D. A single byte asks what macros can do.
+//	          The PC answers with the type and 2. Before 1.11 that was 1: no groups
 //
 // Frames to the phone hold one byte, the HID keyboard LEDs.
 //

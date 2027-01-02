@@ -12,6 +12,9 @@ const macroPress = 80 * time.Millisecond
 // macroMove is the first of eight directions: up, and then clockwise.
 const macroMove = 0xF0
 
+// macroGroup begins a group of steps, which repeats by itself.
+const macroGroup = 0xF8
+
 // stick is the game's joystick. Without a size, W, A, S and D move instead.
 type stick struct{ x, y, size float64 }
 
@@ -42,21 +45,40 @@ func (s stick) move(direction byte) macroStep {
 	return macroStep{keys: keys}
 }
 
-// macro presses its steps one after the other, until it is done or stopped.
+type stepGroup struct {
+	repeats int
+	steps   []macroStep
+}
+
+// macro plays its groups one after the other, until it is done or stopped.
 type macro struct {
 	repeats int // 0 for no end
-	steps   []macroStep
+	groups  []stepGroup
 	stopped chan struct{}
 	down    *macroStep // the one being held
 }
 
-// parseMacro returns nil when a step is cut off or unknown.
+// parseMacro returns nil when a step is cut off or unknown. Steps before any group play once.
 func parseMacro(body []byte, stick stick) *macro {
 	if len(body) < 2 || (len(body)-2)%macroStepSize != 0 {
 		return nil
 	}
 	m := &macro{repeats: int(binary.BigEndian.Uint16(body)), stopped: make(chan struct{})}
+	group := stepGroup{repeats: 1}
+	endGroup := func() {
+		if len(group.steps) > 0 {
+			m.groups = append(m.groups, group)
+		}
+	}
 	for s := body[2:]; len(s) > 0; s = s[macroStepSize:] {
+		if s[0] == macroGroup {
+			endGroup()
+			group = stepGroup{repeats: int(binary.BigEndian.Uint16(s[1:]))}
+			if group.repeats == 0 {
+				return nil
+			}
+			continue
+		}
 		duration := func(at int) time.Duration {
 			return time.Duration(binary.BigEndian.Uint16(s[at:])) * 10 * time.Millisecond
 		}
@@ -74,8 +96,9 @@ func parseMacro(body []byte, stick stick) *macro {
 			}
 		}
 		step.wait = duration(5)
-		m.steps = append(m.steps, step)
+		group.steps = append(group.steps, step)
 	}
+	endGroup()
 	return m
 }
 
@@ -85,7 +108,7 @@ func (t *typist) startMacro(body []byte) {
 	if m == nil {
 		return
 	}
-	if len(m.steps) == 0 || t.picking {
+	if len(m.groups) == 0 || t.picking {
 		t.stopMacro()
 		return
 	}
@@ -97,10 +120,11 @@ func (t *typist) startMacro(body []byte) {
 
 func (t *typist) playMacro(m *macro) {
 	for n := 0; m.repeats == 0 || n < m.repeats; n++ {
-		for i := range m.steps {
-			step := &m.steps[i]
-			if !t.holdStep(m, step) || !m.sleep(step.hold) || !t.holdStep(m, nil) || !m.sleep(step.wait) {
-				return
+		for _, g := range m.groups {
+			for range g.repeats {
+				if !t.playSteps(m, g.steps) {
+					return
+				}
 			}
 		}
 	}
@@ -109,6 +133,17 @@ func (t *typist) playMacro(m *macro) {
 	if t.macro == m {
 		t.stopMacro()
 	}
+}
+
+// playSteps returns false when the macro was stopped meanwhile.
+func (t *typist) playSteps(m *macro, steps []macroStep) bool {
+	for i := range steps {
+		step := &steps[i]
+		if !t.holdStep(m, step) || !m.sleep(step.hold) || !t.holdStep(m, nil) || !m.sleep(step.wait) {
+			return false
+		}
+	}
+	return true
 }
 
 // sleep returns false when the macro was stopped meanwhile.

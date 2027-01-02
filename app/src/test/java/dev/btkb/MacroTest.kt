@@ -10,10 +10,13 @@ class MacroTest {
     private val spot = TouchSpot(1f, 0f, 0.04f)
     private val noSpots = List<TouchSpot?>(TouchButtons.COUNT) { null }
 
+    /** One group that plays once. */
+    private fun macro(vararg steps: Macro.Step, times: Int = 0) = Macro(listOf(Macro.Group(steps.toList())), times)
+
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
 
     @Test fun survivesSaving() {
-        val macro = Macro(listOf(Macro.Press(0, 500), Macro.Press(12, 60_000)), times = 7)
+        val macro = macro(Macro.Press(0, 500), Macro.Press(12, 60_000), times = 7)
         assertEquals(macro, Macro.parse(macro.format()))
         assertEquals(Macro(), Macro.parse(Macro().format()))
     }
@@ -37,7 +40,7 @@ class MacroTest {
 
     @Test fun placedButtonsTouchAndOthersPressTheirKey() {
         val spots = noSpots.toMutableList().also { it[1] = spot }
-        val macro = Macro(listOf(Macro.Press(1, 500), Macro.Press(0, 2560)), times = 300)
+        val macro = macro(Macro.Press(1, 500), Macro.Press(0, 2560), times = 300)
         assertArrayEquals(
             bytes(11, 1, 0x2C, 0, 0xFF, 0xFF, 0, 0, 0, 50, 0x2B, 0, 0, 0, 0, 1, 0),
             WifiProtocol.macro(macro, spots),
@@ -45,12 +48,13 @@ class MacroTest {
     }
 
     @Test fun volumeKeyWithoutAPlaceIsLeftOut() {
-        val macro = Macro(listOf(Macro.Press(TouchButtons.VOLUME_UP, 500)))
+        val macro = macro(Macro.Press(TouchButtons.VOLUME_UP, 500))
         assertArrayEquals(bytes(11, 0, 0), WifiProtocol.macro(macro, noSpots))
     }
 
     @Test fun theLongestMacroFitsAFrame() {
-        val macro = Macro(List(Macro.MAX_STEPS) { Macro.Press(1, 500) })
+        val groups = List(4) { Macro.Group(listOf(Macro.Press(1, 500)), times = 2) }
+        val macro = Macro(groups + Macro.Group(List(Macro.MAX_ROWS - 9) { Macro.Press(1, 500) }, times = 2))
         assertTrue(WifiProtocol.macro(macro, noSpots).size + 16 <= 255)
     }
 
@@ -62,10 +66,8 @@ class MacroTest {
     }
 
     @Test fun movesSurviveSaving() {
-        val macro = Macro(listOf(Macro.Press(1, 500), Macro.Move(MoveDirection.DOWN_LEFT, 2500, 50)))
+        val macro = macro(Macro.Press(1, 500), Macro.Move(MoveDirection.DOWN_LEFT, 2500, 50))
         assertEquals(macro, Macro.parse(macro.format()))
-        assertTrue(macro.moves)
-        assertEquals(false, Macro(listOf(Macro.Press(1, 500))).moves)
     }
 
     @Test fun brokenMoveEmptiesTheMacro() {
@@ -76,7 +78,7 @@ class MacroTest {
 
     /** TestMacroMovesWithKeys in the receiver reads the same bytes. */
     @Test fun moveSendsItsDirectionAndTime() {
-        val macro = Macro(listOf(Macro.Move(MoveDirection.UP, 3000, 500), Macro.Move(MoveDirection.UP_LEFT, 2560, 500)))
+        val macro = macro(Macro.Move(MoveDirection.UP, 3000, 500), Macro.Move(MoveDirection.UP_LEFT, 2560, 500))
         assertArrayEquals(
             bytes(11, 0, 0, 0xF0, 1, 0x2C, 0, 0, 0, 50, 0xF7, 1, 0, 0, 0, 0, 50),
             WifiProtocol.macro(macro, noSpots),
@@ -86,7 +88,39 @@ class MacroTest {
     @Test fun movePadPlaceOrKeys() {
         assertArrayEquals(bytes(12, 0xFF, 0xFF, 0, 0, 0x33, 0x33), WifiProtocol.macroPlace(TouchSpot(1f, 0f, 0.2f)))
         assertArrayEquals(bytes(12, 0, 0, 0, 0, 0, 0), WifiProtocol.macroPlace(null))
-        assertTrue(WifiProtocol.macrosCanMove(bytes(12, 1)))
-        assertEquals(false, WifiProtocol.macrosCanMove(bytes(11, 1)))
+        assertEquals(2, WifiProtocol.macroLevel(bytes(12, 2)))
+        assertNull(WifiProtocol.macroLevel(bytes(11, 1)))
+    }
+
+    private val press = Macro.Press(0, 500)
+    private val move = Macro.Move(MoveDirection.UP, 3000, 500)
+    private val grouped = Macro(listOf(Macro.Group(listOf(press), times = 5), Macro.Group(listOf(move))), times = 2)
+
+    @Test fun groupsSurviveSaving() {
+        assertEquals(grouped, Macro.parse(grouped.format()))
+        assertEquals(listOf(press, move), grouped.steps)
+    }
+
+    @Test fun macroSavedBeforeGroupsIsOneGroup() {
+        assertEquals(macro(press, move, times = 3), Macro.parse("3;0 500;m0 3000 500"))
+    }
+
+    @Test fun brokenGroupEmptiesTheMacro() {
+        listOf("0;g0;1 500", "0;g;1 500", "0;g99999;1 500", "0;gx;1 500").forEach { assertTrue(it, Macro.parse(it).steps.isEmpty()) }
+    }
+
+    /** TestMacroRepeatsEachGroupByItself in the receiver reads the same kind of steps. */
+    @Test fun groupsAreSentWithTheirTimes() {
+        assertArrayEquals(
+            bytes(11, 0, 2, 0xF8, 0, 5, 0, 0, 0, 0, 0x2B, 0, 0, 0, 0, 0, 50, 0xF8, 0, 1, 0, 0, 0, 0, 0xF0, 1, 0x2C, 0, 0, 0, 50),
+            WifiProtocol.macro(grouped, noSpots),
+        )
+    }
+
+    @Test fun receiverNeedsToBeNewEnoughOnlyForWhatTheMacroUses() {
+        assertEquals(0, macro(press).level)
+        assertEquals(1, macro(press, move).level)
+        assertEquals("groups that play once are sent as plain steps", 1, Macro(listOf(Macro.Group(listOf(press)), Macro.Group(listOf(move)))).level)
+        assertEquals(2, Macro(listOf(Macro.Group(listOf(press), times = 2))).level)
     }
 }

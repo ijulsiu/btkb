@@ -196,20 +196,20 @@ class WifiKeyboardTest {
         assertEquals(null, keyboard.macroRunning)
     }
 
-    @Test fun receiverSaysWhetherMacrosCanMove() {
+    @Test fun receiverSaysWhatMacrosCanDo() {
         connected()
         assertEquals(listOf<Byte>(12, 0), client.sent[1].toList())
-        assertFalse(keyboard.macrosCanMove)
-        client.onEvent(WifiClient.Event.MacrosCanMove)
-        assertTrue(keyboard.macrosCanMove)
+        assertEquals(0, keyboard.macroLevel)
+        client.onEvent(WifiClient.Event.MacroLevel(2))
+        assertEquals(2, keyboard.macroLevel)
         lose()
-        assertFalse(keyboard.macrosCanMove)
+        assertEquals(0, keyboard.macroLevel)
     }
 
     @Test fun placeOfTheMovePadGoesBeforeAMacroThatMoves() {
         connected()
         val spots = List<TouchSpot?>(TouchButtons.COUNT) { null }
-        keyboard.startMacro(Macro(listOf(Macro.Move(MoveDirection.UP, 500, 500))), spots, TouchSpot.DEFAULT)
+        keyboard.startMacro(Macro(listOf(Macro.Group(listOf(Macro.Move(MoveDirection.UP, 500, 500))))), spots, TouchSpot.DEFAULT)
         assertEquals(listOf<Byte>(12, 11), client.sent.takeLast(2).map { it[0] })
     }
 

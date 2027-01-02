@@ -79,7 +79,7 @@
     <string name="macro">Macro</string>
     <string name="macro_start">Start macro</string>
     <string name="macro_stop">Stop macro</string>
-    <string name="macro_hint">Tap the steps in order.</string>
+    <string name="macro_hint">Tap a step to add it to group %1$d.</string>
     <string name="macro_add">Add %1$s</string>
     <string name="macro_press">Press %1$s</string>
     <string name="macro_wait">then wait</string>
@@ -97,7 +97,11 @@
     <string name="move_left">Left</string>
     <string name="move_up_left">Up left</string>
     <string name="macro_remove">Remove</string>
-    <string name="macro_repeat">Times</string>
+    <string name="macro_group">Group %1$d</string>
+    <string name="macro_group_add">New group</string>
+    <string name="macro_group_play">play</string>
+    <string name="macro_group_times">times</string>
+    <string name="macro_repeat">Repeat all</string>
     <string name="macro_endless">Until stopped</string>
     <string name="macro_old_receiver">Update the receiver on your PC to play this macro</string>
     <string name="pick">Tap on PC</string>

@@ -27,8 +27,8 @@ class WifiClient(
         data class Delay(val ms: Int) : Event
         /** A macro started or ended on the PC. */
         data class Macro(val running: Boolean) : Event
-        /** The receiver is new enough for [dev.btkb.Macro.Move]. */
-        data object MacrosCanMove : Event
+        /** The highest [dev.btkb.Macro.level] the receiver can play. */
+        data class MacroLevel(val level: Int) : Event
         data object WrongCode : Event
         data object Outdated : Event
         data object Lost : Event
@@ -105,7 +105,7 @@ class WifiClient(
                 report(
                     WifiProtocol.place(message)
                         ?: WifiProtocol.macroState(message)?.let(Event::Macro)
-                        ?: Event.MacrosCanMove.takeIf { WifiProtocol.macrosCanMove(message) }
+                        ?: WifiProtocol.macroLevel(message)?.let(Event::MacroLevel)
                         ?: Event.Leds(HidReport.capsLock(message)),
                 )
             }

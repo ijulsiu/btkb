@@ -95,7 +95,7 @@ func (t *typist) Handle(msg []byte) {
 	case kind == msgMacro:
 		t.startMacro(body)
 	case kind == msgMacroPlace && len(body) == 1 && t.answer != nil:
-		t.answer([]byte{msgMacroPlace, 1})
+		t.answer([]byte{msgMacroPlace, 2})
 	case kind == msgMacroPlace && len(body) == 6:
 		t.stick = stick{x: part(body), y: part(body[2:]), size: part(body[4:])}
 	}

@@ -20,11 +20,44 @@ import android.widget.TextView
 
 /** Lines up buttons for a macro. Volume keys need a place in [spots], because the PC does not know them. */
 class MacroWindow(private val activity: Activity, private val macro: Macro, private val spots: List<TouchSpot?>) {
-    /** One step in the queue. [read] returns what its fields say now. */
+    /** One step in a group. [read] returns what its fields say now. */
     private class Row(val read: () -> Macro.Step)
 
-    private val rows = mutableListOf<Row>()
+    private inner class GroupView(repeats: Int) {
+        val rows = mutableListOf<Row>()
+        val steps = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        val title = button("") { select(this) }.apply {
+            background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE, Look.ACCENT)
+            setTextColor(Style.textColors(Look.INK, Look.TEXT, active = Look.INK))
+        }
+        val repeats = numberField("1", decimal = false).apply { setText("$repeats") }
+        val view = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(LinearLayout(activity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(title, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)))
+                addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
+                addView(text(R.string.macro_group_play).apply { labelFor = this@GroupView.repeats.id })
+                addView(this@GroupView.repeats, LinearLayout.LayoutParams(dp(72), dp(48)))
+                addView(text(R.string.macro_group_times))
+                addView(removeButton { remove(this@GroupView) }, removeParams())
+            })
+            addView(steps)
+        }
+
+        fun read() = Macro.Group(
+            rows.map { it.read() },
+            (this.repeats.text.toString().toIntOrNull() ?: 1).coerceIn(1, Macro.MAX_TIMES),
+        )
+    }
+
+    private val groups = mutableListOf<GroupView>()
+    private lateinit var selected: GroupView // new steps go here
     private val queue = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val hint = TextView(activity)
     private val scroll = ScrollView(activity).apply { addView(queue) }
     private val times = numberField(activity.getString(R.string.macro_endless), decimal = false).apply {
         if (macro.times > 0) setText("${macro.times}")
@@ -37,19 +70,28 @@ class MacroWindow(private val activity: Activity, private val macro: Macro, priv
         names.forEachIndexed { i, name ->
             if (i >= TouchButtons.VOLUME_UP && spots[i] == null) return@forEachIndexed
             val button = button(name) {
-                addAtEnd(Macro.Press(i, lastWait()))
+                addStep(Macro.Press(i, lastWait()))
             }
             addAdder(add, button, name, if (i >= TouchButtons.VOLUME_UP) 1.4f else 1f)
         }
         val move = activity.getString(R.string.macro_move)
-        addAdder(add, button(move) { addAtEnd(Macro.Move(MoveDirection.UP, Macro.DEFAULT_HOLD, lastWait())) }, move, 1.6f)
+        addAdder(add, button(move) { addStep(Macro.Move(MoveDirection.UP, Macro.DEFAULT_HOLD, lastWait())) }, move, 1.6f)
         val repeat = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(text(R.string.macro_hint), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(hint, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            val newGroup = button(activity.getString(R.string.macro_group_add)) {
+                addGroup(1)
+                showEnd(selected)
+            }
+            adders += newGroup
+            addView(newGroup, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { marginEnd = dp(16) })
             addView(text(R.string.macro_repeat).apply { labelFor = times.id })
             addView(times, LinearLayout.LayoutParams(dp(130), dp(48)))
         }
-        macro.steps.forEach(::addRow)
+        macro.groups.ifEmpty { listOf(Macro.Group(emptyList())) }.forEach { group ->
+            addGroup(group.times)
+            group.steps.forEach(::addRow)
+        }
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -73,19 +115,48 @@ class MacroWindow(private val activity: Activity, private val macro: Macro, priv
         row.addView(button, LinearLayout.LayoutParams(0, dp(48), width))
     }
 
-    private fun addAtEnd(step: Macro.Step) {
-        addRow(step)
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    private fun addGroup(times: Int) {
+        val group = GroupView(times)
+        groups += group
+        queue.addView(group.view)
+        select(group)
     }
 
-    private fun lastWait() = rows.lastOrNull()?.read?.invoke()?.waitMs ?: Macro.DEFAULT_WAIT
+    private fun remove(group: GroupView) {
+        val at = groups.indexOf(group)
+        groups -= group
+        queue.removeView(group.view)
+        if (groups.isEmpty()) addGroup(1) else select(if (group == selected) groups[maxOf(at - 1, 0)] else selected)
+    }
+
+    private fun select(group: GroupView) {
+        selected = group
+        groups.forEachIndexed { i, it ->
+            it.title.text = activity.getString(R.string.macro_group, i + 1)
+            it.title.isActivated = it == group
+        }
+        hint.text = activity.getString(R.string.macro_hint, groups.indexOf(group) + 1)
+        updateAdders()
+    }
+
+    private fun addStep(step: Macro.Step) {
+        addRow(step)
+        showEnd(selected)
+    }
+
+    private fun showEnd(group: GroupView) = scroll.post {
+        scroll.smoothScrollTo(0, maxOf(0, group.view.bottom - scroll.height))
+    }
+
+    private fun lastWait() = (selected.rows.lastOrNull() ?: groups.flatMap { it.rows }.lastOrNull())?.read?.invoke()?.waitMs ?: Macro.DEFAULT_WAIT
 
     private fun read() = Macro(
-        rows.map { it.read() },
+        groups.map { it.read() }.filter { it.steps.isNotEmpty() },
         (times.text.toString().toIntOrNull() ?: 0).coerceAtMost(Macro.MAX_TIMES),
     )
 
     private fun addRow(step: Macro.Step) {
+        val group = selected
         val view = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         fun timeField(ms: Int, label: Int): EditText {
             val field = numberField("", decimal = true).apply { setText(Macro.formatWait(ms)) }
@@ -123,17 +194,24 @@ class MacroWindow(private val activity: Activity, private val macro: Macro, priv
             }
         }
         view.addView(text(R.string.macro_seconds))
-        view.addView(button(activity.getString(R.string.macro_remove)) {
-            rows -= row
-            queue.removeView(view)
+        view.addView(removeButton {
+            group.rows -= row
+            group.steps.removeView(view)
             updateAdders()
-        }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { marginStart = dp(16) })
-        rows += row
-        queue.addView(view)
+        }, removeParams())
+        group.rows += row
+        group.steps.addView(view)
         updateAdders()
     }
 
-    private fun updateAdders() = adders.forEach { it.isEnabled = rows.size < Macro.MAX_STEPS }
+    private fun updateAdders() {
+        val room = groups.sumOf { 1 + it.rows.size } < Macro.MAX_ROWS
+        adders.forEach { it.isEnabled = room }
+    }
+
+    private fun removeButton(action: () -> Unit) = button(activity.getString(R.string.macro_remove), action)
+
+    private fun removeParams() = LinearLayout.LayoutParams(WRAP_CONTENT, dp(48)).apply { marginStart = dp(16) }
 
     private fun text(id: Int) = TextView(activity).apply { setText(id) }
 

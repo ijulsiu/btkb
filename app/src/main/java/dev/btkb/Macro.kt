@@ -12,8 +12,11 @@ enum class MoveDirection(val label: Int) {
     UP_LEFT(R.string.move_up_left),
 }
 
-/** A queue that the receiver plays one step after the other, [times] times. 0 repeats until stopped. */
-data class Macro(val steps: List<Step> = emptyList(), val times: Int = 0) {
+/** The receiver plays [groups] one after the other, [times] times. 0 repeats until stopped. */
+data class Macro(val groups: List<Group> = emptyList(), val times: Int = 0) {
+    /** [steps] play one after the other, [times] times, before the next group begins. */
+    data class Group(val steps: List<Step>, val times: Int = 1)
+
     sealed interface Step {
         /** The pause after it. */
         val waitMs: Int
@@ -25,19 +28,22 @@ data class Macro(val steps: List<Step> = emptyList(), val times: Int = 0) {
     /** Holds the move pad. */
     data class Move(val direction: MoveDirection, val holdMs: Int, override val waitMs: Int) : Step
 
-    /** Receivers before 1.10 cannot play these. */
-    val moves get() = steps.any { it is Move }
+    val steps get() = groups.flatMap { it.steps }
+    val grouped get() = groups.any { it.times != 1 }
 
-    fun format() = (listOf("$times") + steps.map {
-        when (it) {
-            is Press -> "${it.button} ${it.waitMs}"
-            is Move -> "m${it.direction.ordinal} ${it.holdMs} ${it.waitMs}"
-        }
-    }).joinToString(";")
+    /** What the receiver must know to play it: 1 for [Move], 2 for groups that repeat. */
+    val level get() = if (grouped) 2 else if (steps.any { it is Move }) 1 else 0
+
+    fun format() = (listOf("$times") + groups.flatMap { listOf("g${it.times}") + it.steps.map(::formatStep) }).joinToString(";")
+
+    private fun formatStep(step: Step) = when (step) {
+        is Press -> "${step.button} ${step.waitMs}"
+        is Move -> "m${step.direction.ordinal} ${step.holdMs} ${step.waitMs}"
+    }
 
     companion object {
-        /** A message to the receiver has room for this many. */
-        const val MAX_STEPS = 30
+        /** A message to the receiver has room for this many steps and groups together. */
+        const val MAX_ROWS = 33
         const val MAX_TIMES = 9999
         const val MIN_WAIT = 50
         const val MAX_WAIT = 600_000
@@ -47,8 +53,17 @@ data class Macro(val steps: List<Step> = emptyList(), val times: Int = 0) {
         fun parse(saved: String?): Macro {
             val parts = saved.orEmpty().split(';')
             val times = parts.first().toIntOrNull()?.takeIf { it in 0..MAX_TIMES } ?: return Macro()
-            val steps = parts.drop(1).map { parseStep(it) ?: return Macro() }
-            return Macro(steps, times)
+            val groups = mutableListOf<Group>()
+            for (part in parts.drop(1)) {
+                if (part.startsWith("g")) {
+                    groups += Group(emptyList(), part.drop(1).toIntOrNull()?.takeIf { it in 1..MAX_TIMES } ?: return Macro())
+                } else {
+                    val step = parseStep(part) ?: return Macro()
+                    val group = groups.removeLastOrNull() ?: Group(emptyList()) // none before 1.11
+                    groups += group.copy(steps = group.steps + step)
+                }
+            }
+            return Macro(groups, times)
         }
 
         private fun parseStep(saved: String): Step? {
