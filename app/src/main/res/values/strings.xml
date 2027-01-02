@@ -52,6 +52,7 @@
     <string name="panel_pads">D-pad</string>
     <string name="more">More</string>
     <string name="shortcuts">Shortcut row</string>
+    <string name="dim_screen">Dim screen while playing</string>
     <string name="game_keys">Change game keys</string>
     <string name="game_keys_slot">%1$d: %2$s</string>
     <string name="game_keys_pick">Key %1$d</string>

@@ -22,6 +22,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.Menu
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -60,6 +61,13 @@ class MainActivity : Activity() {
     private val moveKeys = heldKeys.control()
     private val touchButtons = TouchButtons(heldKeys.control()) { number, held, at -> wifi.sendTap(number, held, at) }
     private val placement = Placement(this) { wifi }
+    private val fastWifi by lazy { FastWifi(this) }
+    private val dimmer = Dimmer({ action -> statusStrip.postDelayed(action, DIM_AFTER_MS) }) { dim ->
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (dim) DIM else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+    }
+    private lateinit var topBar: View
     private val games by lazy { Games(prefs.getString(GAMES, null), prefs.getInt(GAME, 1), getString(R.string.game_first)) }
     private lateinit var textPanel: TextPanel
     private lateinit var tabs: Map<Panel, Button>
@@ -150,6 +158,7 @@ class MainActivity : Activity() {
         link?.pause()
         onScreen = false
         updateSearch()
+        updatePower()
         super.onStop()
     }
 
@@ -162,6 +171,20 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars() else releaseAll()
+        updatePower()
+    }
+
+    /** Playing keeps the screen dim. Touching the bar at the top brightens it. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y < topBar.bottom) dimmer.wake()
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun updatePower() {
+        val connected = onScreen && link?.status == Status.CONNECTED
+        fastWifi.on = connected && useWifi
+        dimmer.active = connected && hasWindowFocus() && prefs.getBoolean(DIM_SCREEN, true) &&
+            (panel == Panel.PADS || panel == Panel.GAME)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
@@ -220,6 +243,7 @@ class MainActivity : Activity() {
         shortcutRow.visibility =
             visibleIf(prefs.getBoolean(SHORTCUTS, true) && (next == Panel.KEYS || next == Panel.TOUCHPAD))
         if (next == Panel.TEXT) textPanel.open()
+        updatePower()
     }
 
     private fun visibleIf(condition: Boolean) = if (condition) View.VISIBLE else View.GONE
@@ -438,6 +462,7 @@ class MainActivity : Activity() {
             add(getString(R.string.camera_speed)) { chooseCameraSpeed() }
             add(getString(R.string.sticky), prefs.getBoolean(STICKY, true)) { toggle(STICKY) }
             add(getString(R.string.shortcuts), prefs.getBoolean(SHORTCUTS, true)) { toggle(SHORTCUTS) }
+            add(getString(R.string.dim_screen), prefs.getBoolean(DIM_SCREEN, true)) { toggle(DIM_SCREEN) }
             add(getString(R.string.game_keys)) { chooseGameSlot() }
             add(getString(R.string.update_check, BuildConfig.VERSION_NAME)) { updater.checkNow() }
             show()
@@ -654,6 +679,7 @@ class MainActivity : Activity() {
         buttonRow.connected = connected
         updateMacroButton()
         shortcutButtons.forEach { it.isActivated = connected }
+        updatePower()
     }
 
     private fun delayText(): String {
@@ -698,7 +724,10 @@ class MainActivity : Activity() {
         background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE)
         setPadding(dp(16), 0, dp(16), 0) // the background brings its own
         setTextColor(Style.textColors(Look.INK, Look.TEXT))
-        setOnClickListener { action() }
+        setOnClickListener {
+            dimmer.wake()
+            action()
+        }
     }
 
     private fun buildLayout(): View {
@@ -738,6 +767,7 @@ class MainActivity : Activity() {
             addView(tabStrip, LinearLayout.LayoutParams(0, MATCH_PARENT, TABS_SHARE))
             addView(statusStrip, LinearLayout.LayoutParams(0, MATCH_PARENT, 1 - TABS_SHARE).apply { marginStart = dp(8) })
         }
+        topBar = bar
         shortcutRow = buildShortcuts()
         val panels = FrameLayout(this).apply {
             addView(keyboardView)
@@ -853,6 +883,9 @@ class MainActivity : Activity() {
         const val REQUEST_SCAN = 3
         const val VISIBLE_SECONDS = 120
         const val STICKY = "sticky"
+        const val DIM_SCREEN = "dim_screen"
+        const val DIM_AFTER_MS = 10_000L
+        const val DIM = 0.02f
         const val USE_WIFI = "use_wifi"
         const val PANEL = "panel"
         const val SHORTCUTS = "shortcuts"

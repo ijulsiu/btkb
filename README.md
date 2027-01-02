@@ -70,6 +70,8 @@ Each game can have its own places, macro and camera speed. The button between th
 
 Over Wi-Fi, the delay next to the PC's name is how long the PC takes to answer, there and back. A range such as "6 to 140 ms" means that some answers in the last ten seconds were late.
 
+To save battery, the phone's screen dims after ten seconds on **Game** and **D-pad** while connected. Playing keeps it dim. Touch the bar at the top or a button between the pads to brighten it. Turn this off under **More > Dim screen while playing**. While connected over Wi-Fi, the app also asks Android to keep the phone's Wi-Fi awake, so that presses arrive with less delay. That uses some more battery.
+
 The row above Keys and Touchpad has shortcuts such as Alt+Tab, Copy and volume. Hide it under **More**.
 
 ## Updates
