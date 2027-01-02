@@ -31,7 +31,8 @@ func TestWindowsKeyboardStaysAwayWhileConnected(t *testing.T) {
 			procDispatchMessage.Call(uintptr(unsafe.Pointer(&m)))
 		}
 	}()
-	if <-ready == 0 {
+	field := <-ready
+	if field == 0 {
 		t.Fatal("no window")
 	}
 	runtime.LockOSThread()
@@ -55,12 +56,21 @@ func TestWindowsKeyboardStaysAwayWhileConnected(t *testing.T) {
 		time.Sleep(1500 * time.Millisecond)
 		touch(200, 200)
 		last := time.Now()
+		if focused() != field {
+			t.Errorf("the touch left the focus with %s", className(focused()))
+		}
+		lost := false
 		for end := last.Add(4 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 			now := time.Now()
 			if atEnd = keyboardShown(pane); atEnd {
 				shown += now.Sub(last)
 			}
 			last = now
+			// A game without the focus gets no controller either.
+			if at := focused(); at != field && !lost {
+				lost = true
+				t.Errorf("the focus went to %s", className(at))
+			}
 		}
 		return shown, atEnd
 	}
