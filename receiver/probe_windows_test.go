@@ -108,13 +108,47 @@ func TestProbeTouchKeyboard(t *testing.T) {
 		time.Sleep(3 * time.Second)
 		t.Logf("TRY %s: before %v, after the tap %v", label, before, visible())
 	}
-	for n, c := range [][2]string{{"2", "1"}, {"0", "1"}, {"0", "0"}, {"2", "0"}, {"1", "0"}, {"2", "1"}, {"0", "0"}, {"2", "1"}} {
-		set("TouchKeyboardTapInvoke", c[0])
-		set("EnableDesktopModeAutoInvoke", c[1])
-		time.Sleep(500 * time.Millisecond)
-		try("tap=" + c[0] + " auto=" + c[1])
-		if n < 2 {
-			shot(fmt.Sprintf("try%d", n))
+	both := func(v string) { set("TouchKeyboardTapInvoke", v); set("EnableDesktopModeAutoInvoke", v) }
+	try("baseline")
+	both("0")
+	area, _ := syscall.UTF16PtrFromString(`Software\\Microsoft\\TabletTip\\1.7`)
+	for _, l := range []uintptr{0, uintptr(unsafe.Pointer(area))} {
+		syscall.NewLazyDLL("user32.dll").NewProc("SendMessageTimeoutW").Call(0xFFFF, 0x1A, 0, l, 2, 2000, 0)
+	}
+	try("0 and a broadcast")
+	run("taskkill", "/f", "/im", "TextInputHost.exe")
+	time.Sleep(2 * time.Second)
+	try("0 and a new TextInputHost")
+	run("taskkill", "/f", "/im", "TabTip.exe")
+	time.Sleep(time.Second)
+	try("0 without TabTip")
+	run("taskkill", "/f", "/im", "ctfmon.exe")
+	run("cmd", "/c", "start", "", "ctfmon.exe")
+	time.Sleep(3 * time.Second)
+	try("0 and a new ctfmon")
+	for n := range 6 {
+		tap(850, 200)
+		time.Sleep(1500 * time.Millisecond)
+		if visible() {
+			toggle()
+			time.Sleep(time.Second)
 		}
+		tap(200, 200)
+		began := time.Now()
+		for time.Since(began) < 4*time.Second && !visible() {
+			time.Sleep(20 * time.Millisecond)
+		}
+		shown := time.Since(began)
+		if !visible() {
+			t.Logf("CLOSE %d: never shown", n)
+			continue
+		}
+		toggle()
+		for time.Since(began) < 8*time.Second && visible() {
+			time.Sleep(20 * time.Millisecond)
+		}
+		hidden := time.Since(began)
+		time.Sleep(2 * time.Second)
+		t.Logf("CLOSE %d: shown after %v, gone after %v, back later %v", n, shown, hidden, visible())
 	}
 }
