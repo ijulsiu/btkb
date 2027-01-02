@@ -29,10 +29,7 @@ class MacroWindow(private val activity: Activity, private val macro: Macro, priv
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
         }
-        val title = button("") { select(this) }.apply {
-            background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE, Look.ACCENT)
-            setTextColor(Style.textColors(Look.INK, Look.TEXT, active = Look.INK))
-        }
+        val title = button("") { select(this) }
         val repeats = numberField("1", decimal = false).apply { setText("$repeats") }
         val view = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -232,9 +229,9 @@ class MacroWindow(private val activity: Activity, private val macro: Macro, priv
         setSingleLine()
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE)
+        background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE, Look.ACCENT)
         setPadding(dp(12), 0, dp(12), 0) // the background brings its own
-        setTextColor(Style.textColors(Look.INK, Look.TEXT))
+        setTextColor(Style.textColors(Look.INK, Look.TEXT, active = Look.INK))
         setOnClickListener { action() }
     }
 
