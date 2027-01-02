@@ -31,7 +31,10 @@ func TestWindowsDeliversTheMacroWithoutThePhone(t *testing.T) {
 		t.Errorf("%d downs, %d ups", downs, ups)
 	}
 	time.Sleep(time.Second)
-	if late := w.take(); len(late) != 0 {
-		t.Errorf("went on after the stop: %v", late)
+	for _, s := range w.take() {
+		// Windows may still report the mouse, which no macro moves.
+		if s.message != wmMouseMove {
+			t.Errorf("went on after the stop: %v", s)
+		}
 	}
 }
