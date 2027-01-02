@@ -43,7 +43,7 @@ func TestWindowsShowsTheRing(t *testing.T) {
 		}
 	}
 	if after, _, _ := foreground.Call(); after != before {
-		t.Error("the ring took the focus from the game")
+		t.Errorf("the focus went from %s to %s", className(before), className(after))
 	}
 	out.HideRing()
 	time.Sleep(300 * time.Millisecond)

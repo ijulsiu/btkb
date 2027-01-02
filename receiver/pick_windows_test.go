@@ -80,10 +80,13 @@ func TestWindowsPicksATappedPlace(t *testing.T) {
 	}
 }
 
+// className also tells when the window belongs to this program.
 func className(hwnd uintptr) string {
 	var name [100]uint16
 	user32.NewProc("GetClassNameW").Call(hwnd, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)))
-	return fmt.Sprintf("%q", syscall.UTF16ToString(name[:]))
+	var process uint32
+	user32.NewProc("GetWindowThreadProcessId").Call(hwnd, uintptr(unsafe.Pointer(&process)))
+	return fmt.Sprintf("%q of process %d (this is %d)", syscall.UTF16ToString(name[:]), process, os.Getpid())
 }
 
 func TestWindowsShowsTheGameWhilePicking(t *testing.T) {
