@@ -12,6 +12,7 @@ func (t *typist) pick(on bool) {
 	}
 	t.picking = on
 	if on {
+		t.stopMacro() // it would tap the place instead of the user
 		t.out.StartPick(t.picked)
 	} else {
 		t.out.StopPick()

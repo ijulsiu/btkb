@@ -38,6 +38,7 @@ const (
 	menuNewCode
 	menuUpdates
 	menuExit
+	menuMacro
 
 	mfChecked   = 0x0008
 	mfSeparator = 0x0800
@@ -138,6 +139,9 @@ func (u *ui) setTip() bool {
 	if u.app.server.connected() {
 		text = "BTKB: phone connected"
 	}
+	if u.app.server.typist.macroRunning() {
+		text = "BTKB: macro running"
+	}
 	var tip [128]uint16
 	encoded, _ := syscall.UTF16FromString(text)
 	copy(tip[:], encoded)
@@ -197,6 +201,10 @@ func (u *ui) showMenu() {
 	menu, _, _ := procCreatePopupMenu.Call()
 	defer procDestroyMenu.Call(menu)
 	add := func(flags, id uintptr, text string) { procAppendMenu.Call(menu, flags, id, utf16Ptr(text)) }
+	if u.app.server.typist.macroRunning() {
+		add(0, menuMacro, "Stop macro")
+		add(mfSeparator, 0, "")
+	}
 	add(0, menuCode, "Show code")
 	check := uintptr(0)
 	if autostartEnabled() {
@@ -236,12 +244,15 @@ func (u *ui) command(id uintptr) {
 		u.showCode("")
 	case menuUpdates:
 		u.checkNow()
+	case menuMacro:
+		u.app.server.typist.StopMacro()
 	case menuExit:
 		u.exit()
 	}
 }
 
 func (u *ui) exit() {
+	u.app.server.typist.StopMacro()
 	u.notify(nimDelete)
 	procPostQuitMessage.Call(0)
 }

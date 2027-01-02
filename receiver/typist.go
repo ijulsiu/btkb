@@ -47,6 +47,8 @@ type typist struct {
 
 	picking bool
 	answer  func(msg []byte) // sends to the connected phone
+
+	macro *macro // the one that runs
 }
 
 func newTypist(out injector) *typist {
@@ -87,6 +89,10 @@ func (t *typist) Handle(msg []byte) {
 		t.pick(body[0] != 0)
 	case kind == msgPing && len(body) == 1 && t.answer != nil:
 		t.answer([]byte{msgPing, body[0]})
+	case kind == msgMacro && len(body) == 1:
+		t.tellMacro()
+	case kind == msgMacro:
+		t.startMacro(body)
 	}
 }
 
@@ -120,7 +126,7 @@ func (t *typist) move(body []byte) {
 	}
 }
 
-// Release ends everything the phone started.
+// Release ends everything the phone started, except the macro.
 func (t *typist) Release() {
 	t.LetGo()
 	t.mu.Lock()

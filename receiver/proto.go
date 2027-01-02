@@ -35,6 +35,11 @@ import (
 //	msgPick:  1 to ask for a tap on the PC's screen, 0 to stop asking. The PC answers with
 //	          the place, as uint16 x and y
 //	msgPing:  a byte that the PC sends back at once, with the same type in front
+//	msgMacro: uint16 how often to repeat (0 = until stopped), then up to 30 steps: a HID usage,
+//	          or 0 for a touch, uint16 x and y as in msgTouch, and uint16 the wait after it
+//	          in 10 ms. No steps stop the macro. The PC plays it without the phone. A single
+//	          byte asks for the state. The PC answers with the type and 1 while one runs,
+//	          and again whenever that changes
 //
 // Frames to the phone hold one byte, the HID keyboard LEDs.
 //
@@ -58,6 +63,7 @@ const (
 	msgCamera = 8
 	msgPick   = 9
 	msgPing   = 10
+	msgMacro  = 11
 )
 
 var magic = []byte("BTKB3")

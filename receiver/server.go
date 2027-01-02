@@ -167,6 +167,7 @@ func (s *server) setCode(code string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.key = codeKey(code)
+	s.typist.StopMacro()
 	if s.active != nil {
 		s.active.Close()
 		s.active = nil

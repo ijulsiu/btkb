@@ -15,12 +15,13 @@ const touchRefresh = 10 * time.Millisecond
 const shortestTouch = 50 * time.Millisecond
 
 // The fingers: the move pad, the phone's touch buttons 1 to 11, the camera pad, and the
-// buttons 12 and 13, which came later. See buttonFinger.
+// buttons 12 and 13, which came later (see buttonFinger), and the macro.
 const (
 	moveFinger   = 0
 	cameraFinger = 12
-	fingers      = 15
 	lastButton   = 13
+	macroFinger  = 15
+	fingers      = 16
 )
 
 type touchPhase int
@@ -105,12 +106,14 @@ func (h *hand) lift(id int) {
 	}
 }
 
-// release lifts every finger at once.
+// release lifts every finger of the phone at once. The macro goes on.
 func (h *hand) release() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for i := range h.fingers {
-		h.fingers[i].held = false
+		if i != macroFinger {
+			h.fingers[i].held = false
+		}
 	}
 	h.step(true)
 }
