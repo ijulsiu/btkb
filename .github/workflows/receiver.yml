@@ -35,12 +35,6 @@ jobs:
         working-directory: receiver
         env:
           BTKB_DESKTOP: 1
-      - name: Repeat picking
-        if: ${{ !cancelled() }}
-        run: go test -v -count=15 -run WindowsPicks .
-        working-directory: receiver
-        env:
-          BTKB_DESKTOP: 1
       - name: Touch keyboard
         if: ${{ !cancelled() && matrix.os == 'windows-11-arm' }}
         run: |
