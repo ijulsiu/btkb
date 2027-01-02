@@ -85,6 +85,7 @@ func main() {
 		setAutostart(true) // the file may have moved since
 	}
 	go u.checkDaily()
+	go keepKeyboardAway(func() bool { return u.app.server.connected() || u.app.server.typist.macroRunning() })
 	if updated {
 		u.balloon("BTKB " + version + " is installed.")
 	} else if !slices.Contains(os.Args, quietFlag) {

@@ -10,14 +10,22 @@ permissions:
 
 jobs:
   test:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: receiver/go.mod
           cache: false
+      - name: Close the welcome screen, which covers the desktop
+        if: matrix.os == 'windows-11-arm'
+        run: Stop-Process -Force -ErrorAction SilentlyContinue -Name WWAHost, CloudExperienceHostBroker, UserOOBEBroker, WebExperienceHostApp
       - run: go test -v -count=1 ./...
         working-directory: receiver
         env:
           BTKB_DESKTOP: 1
+          BTKB_TOUCH_KEYBOARD: ${{ matrix.os == 'windows-11-arm' && '1' || '' }}
