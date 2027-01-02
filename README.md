@@ -60,13 +60,11 @@ Games with controls on the screen can be played by touch instead. Under **More**
 
 - **Move pad**: touches the PC's screen and drags toward your thumb. Drag the ring onto the game's joystick.
 - **Camera pad**: *Swipe on screen* slides a finger again and again for as long as you hold, for games that turn the camera that way. *Joystick on screen* works like the move pad. **Camera speed** applies to swipes too.
-- **Tab and buttons 1 to 10**: choose a button, then tap its place in the picture. Buttons without a place press their key.
+- **Buttons and volume keys**: choose a button, then tap its place in the picture. Buttons without a place press their key. The phone's volume keys are two more buttons, which you can feel without looking. They touch their places while the D-pad tab is open. Without a place they change the volume.
 
 While you place something, the PC shows a ring at that spot on its main screen. **Tap on PC** is more exact: the PC's screen dims, and the next tap on it sets the place. The game does not get that tap. Games in exclusive fullscreen may hide both; use borderless or windowed mode then.
 
-The phone's volume keys can press two of these buttons while the D-pad tab is open. Choose them under **More > Volume keys**.
-
-Each game can have its own places, volume keys and camera speed. The button between the pads shows the game in use. Tap it to switch, or to add, rename or delete one.
+Each game can have its own places and camera speed. The button between the pads shows the game in use. Tap it to switch, or to add, rename or delete one.
 
 Over Wi-Fi, the delay next to the PC's name is how long the PC takes to answer, there and back. A range such as "6 to 140 ms" means that some answers in the last ten seconds were late.
 

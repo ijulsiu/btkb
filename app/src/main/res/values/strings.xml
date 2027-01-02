@@ -70,10 +70,11 @@
     <string name="spot_picture">The PC screen. Drag the ring to where the phone should touch.</string>
     <string name="spot_hint_stick">Drag the ring onto the game\'s joystick. While connected, your PC shows it too.</string>
     <string name="spot_hint_swipe">Drag the ring to where a finger turns the camera, away from buttons. While connected, your PC shows it too.</string>
-    <string name="touch_buttons">Tab and buttons 1 to 10</string>
+    <string name="touch_buttons">Buttons and volume keys</string>
     <string name="button_presses">%1$s presses its key. To touch the PC screen instead, tap the place in the picture.</string>
+    <string name="volume_presses">%1$s changes the phone\'s volume. To touch the PC screen instead, tap the place in the picture.</string>
     <string name="button_touches">%1$s touches here. Drag the ring to move it. While connected, your PC shows it too.</string>
-    <string name="button_remove">Use key</string>
+    <string name="button_remove">Remove place</string>
     <string name="pick">Tap on PC</string>
     <string name="pick_stop">Stop</string>
     <string name="pick_waiting">Tap the place on your PC\'s screen. If the PC shows nothing, switch the game to borderless or update the receiver.</string>
@@ -91,11 +92,8 @@
     <string name="pad_camera_swipe">Camera (swipes on the PC screen)</string>
     <string name="pad_camera_stick">Camera (touches the PC screen)</string>
     <string name="pad_camera">Camera (holds right-click)</string>
-    <string name="volume_keys">Volume keys</string>
     <string name="volume_up">Volume up</string>
     <string name="volume_down">Volume down</string>
-    <string name="volume_phone">Phone volume</string>
-    <string name="volume_button">Button %1$s</string>
     <string name="camera_speed">Camera speed</string>
     <string name="speed_slow">Slow</string>
     <string name="speed_normal">Normal</string>

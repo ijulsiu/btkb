@@ -137,6 +137,8 @@ class Placement(private val activity: Activity, private val pc: () -> WifiKeyboa
     }
 
     fun placeButtons(current: List<TouchSpot?>, onSave: (List<TouchSpot?>) -> Unit) {
+        val labels = TouchButtons.LABELS + activity.getString(R.string.shortcut_volume_up) + activity.getString(R.string.shortcut_volume_down)
+        val names = TouchButtons.LABELS + activity.getString(R.string.volume_up) + activity.getString(R.string.volume_down)
         val spots = current.toMutableList()
         var chosen = 0
         val hint = TextView(activity).apply { minLines = 2 }
@@ -144,11 +146,12 @@ class Placement(private val activity: Activity, private val pc: () -> WifiKeyboa
         lateinit var remove: Button
         lateinit var picker: Picker
         fun describe() {
-            val name = TouchButtons.LABELS[chosen]
+            val name = names[chosen]
             val placed = spots[chosen] != null
             hint.text = when {
                 picker.waiting -> activity.getString(R.string.pick_waiting_button, name)
                 placed -> activity.getString(R.string.button_touches, name)
+                chosen >= TouchButtons.VOLUME_UP -> activity.getString(R.string.volume_presses, name)
                 else -> activity.getString(R.string.button_presses, name)
             }
             remove.isEnabled = placed
@@ -163,14 +166,17 @@ class Placement(private val activity: Activity, private val pc: () -> WifiKeyboa
             chosen = button
             tabs.forEachIndexed { i, tab -> tab.isActivated = i == button }
             spotView.spot = spots[button]
-            spotView.marks = TouchButtons.LABELS.zip(spots).filterIndexed { i, _ -> i != button }
+            spotView.marks = labels.zip(spots).filterIndexed { i, _ -> i != button }
                 .mapNotNull { (name, spot) -> spot?.let { name to it } }
             describe()
         }
         val row = LinearLayout(activity)
-        TouchButtons.LABELS.forEachIndexed { i, label ->
+        labels.forEachIndexed { i, label ->
             val tab = Button(activity, null, 0).apply {
                 text = label
+                contentDescription = names[i]
+                isAllCaps = false
+                setSingleLine()
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 background = Style.states(resources.displayMetrics.density, Look.TEXT, Look.BASE, active = Look.TEXT)
@@ -178,12 +184,14 @@ class Placement(private val activity: Activity, private val pc: () -> WifiKeyboa
                 setOnClickListener { choose(i) }
             }
             tabs += tab
-            row.addView(tab, LinearLayout.LayoutParams(0, dp(48), 1f))
+            row.addView(tab, LinearLayout.LayoutParams(0, dp(48), if (i >= TouchButtons.VOLUME_UP) 1.4f else 1f))
         }
         val dialog = open(
             column(row, hintRow(hint, picker) to null, spotView to LinearLayout.LayoutParams(MATCH_PARENT, pictureHeight(210)).apply { topMargin = dp(4) }),
             neutral = R.string.button_remove,
         ) { onSave(spots) }
+        // Wider than usual, for thirteen buttons in one row.
+        dialog.window?.setLayout(minOf(activity.resources.displayMetrics.widthPixels, dp(720)), WRAP_CONTENT)
         // Set here, not in the builder, so that it keeps the window open.
         remove = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
         remove.setOnClickListener { spotView.spot = null }

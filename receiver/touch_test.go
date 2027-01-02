@@ -209,8 +209,32 @@ func TestUnknownButtonIsIgnored(t *testing.T) {
 	r := &recorder{}
 	ty := newTypist(r)
 	ty.Handle(tapMessage(0, 1))
-	ty.Handle(tapMessage(12, 1))
+	ty.Handle(tapMessage(14, 1))
 	expect(t, r)
+}
+
+// The volume keys are buttons 12 and 13, and must not share a finger with the camera pad.
+func TestVolumeKeysTouchWhileTheCameraTurns(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	ty.Handle([]byte{msgCamera, 1, 0x40, 0, 0x40, 0, 0x20, 0, 0, 0, 0, 0})
+	ty.Handle(tapMessage(12, 1))
+	ty.Handle(tapMessage(13, 1))
+	ty.Handle(tapMessage(12, 0))
+	ty.Handle(tapMessage(13, 0))
+	time.Sleep(100 * time.Millisecond)
+	downs, ups := 0, 0
+	for _, e := range landings(r.take()) {
+		if strings.Contains(e, " down ") {
+			downs++
+		} else if strings.Contains(e, " up ") {
+			ups++
+		}
+	}
+	if downs != 3 || ups != 2 {
+		t.Errorf("%d down, %d up", downs, ups)
+	}
+	ty.Release()
 }
 
 func TestTouchPixelsStayOnTheScreen(t *testing.T) {

@@ -75,11 +75,11 @@ func (t *typist) Handle(msg []byte) {
 		t.drag(moveFinger, body)
 	case kind == msgCamera && len(body) == 11:
 		t.drag(cameraFinger, body)
-	case kind == msgTap && len(body) == 6 && body[0] >= 1 && body[0] < cameraFinger:
+	case kind == msgTap && len(body) == 6 && body[0] >= 1 && body[0] <= lastButton:
 		if body[1] != 0 {
-			t.hand.press(int(body[0]), touchPoint{x: part(body[2:]), y: part(body[4:])})
+			t.hand.press(buttonFinger(body[0]), touchPoint{x: part(body[2:]), y: part(body[4:])})
 		} else {
-			t.hand.lift(int(body[0]))
+			t.hand.lift(buttonFinger(body[0]))
 		}
 	case kind == msgRing && len(body) == 7:
 		t.ring(body)

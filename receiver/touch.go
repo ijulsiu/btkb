@@ -14,11 +14,13 @@ const touchRefresh = 10 * time.Millisecond
 // shortestTouch keeps a quick tap on the screen for two pictures of a slow game.
 const shortestTouch = 50 * time.Millisecond
 
-// The fingers: the move pad, the phone's touch buttons from 1 on, and the camera pad.
+// The fingers: the move pad, the phone's touch buttons 1 to 11, the camera pad, and the
+// buttons 12 and 13, which came later. See buttonFinger.
 const (
 	moveFinger   = 0
 	cameraFinger = 12
-	fingers      = 13
+	fingers      = 15
+	lastButton   = 13
 )
 
 type touchPhase int
@@ -62,6 +64,13 @@ type finger struct {
 	down         bool // Windows has one
 	landed       time.Time
 	target, last touchPoint
+}
+
+func buttonFinger(button byte) int {
+	if button >= cameraFinger {
+		return int(button) + 1
+	}
+	return int(button)
 }
 
 // hand plays all fingers together: Windows wants each one that is down in every frame.

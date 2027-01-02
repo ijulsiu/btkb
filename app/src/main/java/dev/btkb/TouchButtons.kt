@@ -1,8 +1,8 @@
 package dev.btkb
 
 /**
- * The buttons Tab and 1 to 10 above the pads. Each touches its place on the PC's screen,
- * or presses its key while it has none.
+ * The buttons Tab and 1 to 10 above the pads, and the phone's volume keys. Each touches its
+ * place on the PC's screen. Without one a button presses its key, and a volume key does nothing here.
  */
 class TouchButtons(
     private val sendKeys: (List<Int>) -> Unit,
@@ -17,9 +17,12 @@ class TouchButtons(
     /** The held buttons, each with the place where it went down. */
     private val held = linkedMapOf<Int, TouchSpot?>()
 
+    fun isPlaced(button: Int) = spots[button] != null
+
     fun press(button: Int) {
         if (button in held) return
         val spot = spots[button]
+        if (spot == null && button > KEYS.lastIndex) return
         held[button] = spot
         report(button, true, spot)
     }
@@ -41,7 +44,11 @@ class TouchButtons(
 
     companion object {
         val LABELS = listOf("Tab") + (1..10).map { it.toString() }
-        val COUNT = LABELS.size
+
+        /** The volume keys follow the buttons above the pads. */
+        val VOLUME_UP = LABELS.size
+        val VOLUME_DOWN = VOLUME_UP + 1
+        val COUNT = VOLUME_DOWN + 1
 
         /** HID usages of Tab, 1 to 9 and 0. */
         private val KEYS = listOf(0x2B) + (0x1E..0x27)

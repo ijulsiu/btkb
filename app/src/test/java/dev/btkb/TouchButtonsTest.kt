@@ -37,6 +37,29 @@ class TouchButtonsTest {
         assertEquals("Tab", TouchButtons.LABELS.first())
     }
 
+    @Test fun volumeKeysTouchTheirOwnPlace() {
+        place(TouchButtons.VOLUME_UP)
+        assertTrue(buttons.isPlaced(TouchButtons.VOLUME_UP))
+        buttons.press(TouchButtons.VOLUME_UP)
+        buttons.release(TouchButtons.VOLUME_UP)
+        assertEquals(listOf("12 true 0.8", "12 false 0.8"), sent)
+    }
+
+    @Test fun volumeKeyWithoutAPlaceSendsNothing() {
+        assertEquals(false, buttons.isPlaced(TouchButtons.VOLUME_DOWN))
+        buttons.press(TouchButtons.VOLUME_DOWN)
+        buttons.release(TouchButtons.VOLUME_DOWN)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun placesFromBeforeTheVolumeKeysAreKept() {
+        val saved = spot.format() + ";".repeat(10)
+        val spots = TouchButtons.parse(saved)
+        assertEquals(TouchButtons.COUNT, spots.size)
+        assertEquals(spot, spots[0])
+        assertEquals(null, spots[TouchButtons.VOLUME_UP])
+    }
+
     @Test fun pressingAndReleasingTwiceCountsOnce() {
         place(0)
         repeat(2) { buttons.press(0) }
