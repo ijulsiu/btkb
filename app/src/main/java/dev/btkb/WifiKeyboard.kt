@@ -42,6 +42,9 @@ class WifiKeyboard(
     var macroRunning: Boolean? = null
         private set
 
+    var macrosCanMove = false
+        private set
+
     /** Follow a new address only once per attempt: a PC with two would send us in circles. */
     private var followed = false
 
@@ -88,8 +91,13 @@ class WifiKeyboard(
     fun sendCamera(report: TouchReport) = send(WifiProtocol.camera(report))
     fun sendTap(number: Int, held: Boolean, at: TouchSpot) = send(WifiProtocol.tap(number, held, at))
     fun showRing(spot: TouchSpot?) = send(WifiProtocol.ring(spot))
-    fun startMacro(macro: Macro, spots: List<TouchSpot?>) = send(WifiProtocol.macro(macro, spots))
-    fun stopMacro() = startMacro(Macro(), emptyList())
+    /** Without a [moveSpot], moving presses W, A, S and D. */
+    fun startMacro(macro: Macro, spots: List<TouchSpot?>, moveSpot: TouchSpot?) {
+        if (macro.moves) send(WifiProtocol.macroPlace(moveSpot))
+        send(WifiProtocol.macro(macro, spots))
+    }
+
+    fun stopMacro() = startMacro(Macro(), emptyList(), null)
     override fun sendMedia(usage: Int) = send(WifiProtocol.media(usage))
     override fun sendText(text: String): Int {
         WifiProtocol.text(text).forEach(::send)
@@ -138,6 +146,7 @@ class WifiKeyboard(
                 followed = false
                 update(Status.CONNECTED)
                 send(WifiProtocol.askMacro())
+                send(WifiProtocol.askMacrosCanMove())
             }
             is WifiClient.Event.Leds -> {
                 capsLock = event.capsLock
@@ -151,6 +160,7 @@ class WifiKeyboard(
                 macroRunning = event.running
                 onChange()
             }
+            WifiClient.Event.MacrosCanMove -> macrosCanMove = true
             is WifiClient.Event.Picked -> picked(event.x to event.y)
             WifiClient.Event.WrongCode -> update(Status.WRONG_CODE)
             WifiClient.Event.Outdated -> update(Status.OUTDATED)
@@ -198,6 +208,7 @@ class WifiKeyboard(
             capsLock = false
             delays.clear()
             macroRunning = null
+            macrosCanMove = false
         }
         onChange()
         if (newStatus != Status.CONNECTED) picked(null)

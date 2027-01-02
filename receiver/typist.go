@@ -49,6 +49,7 @@ type typist struct {
 	answer  func(msg []byte) // sends to the connected phone
 
 	macro *macro // the one that runs
+	stick stick  // what macros move
 }
 
 func newTypist(out injector) *typist {
@@ -93,6 +94,10 @@ func (t *typist) Handle(msg []byte) {
 		t.tellMacro()
 	case kind == msgMacro:
 		t.startMacro(body)
+	case kind == msgMacroPlace && len(body) == 1 && t.answer != nil:
+		t.answer([]byte{msgMacroPlace, 1})
+	case kind == msgMacroPlace && len(body) == 6:
+		t.stick = stick{x: part(body), y: part(body[2:]), size: part(body[4:])}
 	}
 }
 

@@ -2,18 +2,44 @@ package main
 
 import (
 	"encoding/binary"
+	"math"
 	"time"
 )
 
 // macroPress is how long a macro holds each button.
 const macroPress = 80 * time.Millisecond
 
+// macroMove is the first of eight directions: up, and then clockwise.
+const macroMove = 0xF0
+
+// stick is the game's joystick. Without a size, W, A, S and D move instead.
+type stick struct{ x, y, size float64 }
+
 const macroStepSize = 7
 
 type macroStep struct {
-	usage byte // 0 for a touch
-	at    touchPoint
-	wait  time.Duration
+	keys []byte // none for a touch
+	at   touchPoint
+	hold time.Duration
+	wait time.Duration
+}
+
+// move returns the step for a direction in eighths of a turn.
+func (s stick) move(direction byte) macroStep {
+	sin, cos := math.Sincos(float64(direction) * math.Pi / 4)
+	if s.size > 0 {
+		return macroStep{at: touchPoint{x: s.x, y: s.y, dx: sin * s.size, dy: -cos * s.size}}
+	}
+	var keys []byte
+	for _, k := range []struct {
+		usage byte
+		on    bool
+	}{{0x1A, cos > 0.5}, {0x04, sin < -0.5}, {0x16, cos < -0.5}, {0x07, sin > 0.5}} { // W A S D
+		if k.on {
+			keys = append(keys, k.usage)
+		}
+	}
+	return macroStep{keys: keys}
 }
 
 // macro presses its steps one after the other, until it is done or stopped.
@@ -25,27 +51,37 @@ type macro struct {
 }
 
 // parseMacro returns nil when a step is cut off or unknown.
-func parseMacro(body []byte) *macro {
+func parseMacro(body []byte, stick stick) *macro {
 	if len(body) < 2 || (len(body)-2)%macroStepSize != 0 {
 		return nil
 	}
 	m := &macro{repeats: int(binary.BigEndian.Uint16(body)), stopped: make(chan struct{})}
 	for s := body[2:]; len(s) > 0; s = s[macroStepSize:] {
-		if _, known := scanCodes[s[0]]; s[0] != 0 && !known {
-			return nil
+		duration := func(at int) time.Duration {
+			return time.Duration(binary.BigEndian.Uint16(s[at:])) * 10 * time.Millisecond
 		}
-		m.steps = append(m.steps, macroStep{
-			usage: s[0],
-			at:    touchPoint{x: part(s[1:]), y: part(s[3:])},
-			wait:  time.Duration(binary.BigEndian.Uint16(s[5:])) * 10 * time.Millisecond,
-		})
+		var step macroStep
+		if s[0] >= macroMove && s[0] < macroMove+8 {
+			step = stick.move(s[0] - macroMove)
+			step.hold = duration(1)
+		} else {
+			step = macroStep{at: touchPoint{x: part(s[1:]), y: part(s[3:])}, hold: macroPress}
+			if s[0] != 0 {
+				if _, known := scanCodes[s[0]]; !known {
+					return nil
+				}
+				step.keys = []byte{s[0]}
+			}
+		}
+		step.wait = duration(5)
+		m.steps = append(m.steps, step)
 	}
 	return m
 }
 
 // startMacro replaces the running macro. One without steps only stops it. The caller holds the lock.
 func (t *typist) startMacro(body []byte) {
-	m := parseMacro(body)
+	m := parseMacro(body, t.stick)
 	if m == nil {
 		return
 	}
@@ -63,7 +99,7 @@ func (t *typist) playMacro(m *macro) {
 	for n := 0; m.repeats == 0 || n < m.repeats; n++ {
 		for i := range m.steps {
 			step := &m.steps[i]
-			if !t.holdStep(m, step) || !m.sleep(macroPress) || !t.holdStep(m, nil) || !m.sleep(step.wait) {
+			if !t.holdStep(m, step) || !m.sleep(step.hold) || !t.holdStep(m, nil) || !m.sleep(step.wait) {
 				return
 			}
 		}
@@ -109,8 +145,10 @@ func (t *typist) setStep(m *macro, step *macroStep) {
 	}
 	switch {
 	case step == nil:
-	case step.usage != 0:
-		t.send(step.usage, pressed)
+	case len(step.keys) > 0:
+		for _, k := range step.keys {
+			t.send(k, pressed)
+		}
 	case pressed:
 		t.hand.press(macroFinger, step.at)
 	default:

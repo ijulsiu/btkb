@@ -10,15 +10,18 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 
 /** Lines up buttons for a macro. Volume keys need a place in [spots], because the PC does not know them. */
 class MacroWindow(private val activity: Activity, private val macro: Macro, private val spots: List<TouchSpot?>) {
-    private class Row(val button: Int, val view: View, val wait: EditText)
+    /** One step in the queue. [read] returns what its fields say now. */
+    private class Row(val read: () -> Macro.Step)
 
     private val rows = mutableListOf<Row>()
     private val queue = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -34,13 +37,12 @@ class MacroWindow(private val activity: Activity, private val macro: Macro, priv
         names.forEachIndexed { i, name ->
             if (i >= TouchButtons.VOLUME_UP && spots[i] == null) return@forEachIndexed
             val button = button(name) {
-                addRow(Macro.Step(i, rows.lastOrNull()?.let(::waitOf) ?: Macro.DEFAULT_WAIT))
-                scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                addAtEnd(Macro.Press(i, lastWait()))
             }
-            button.contentDescription = activity.getString(R.string.macro_add, name)
-            adders += button
-            add.addView(button, LinearLayout.LayoutParams(0, dp(48), if (i >= TouchButtons.VOLUME_UP) 1.4f else 1f))
+            addAdder(add, button, name, if (i >= TouchButtons.VOLUME_UP) 1.4f else 1f)
         }
+        val move = activity.getString(R.string.macro_move)
+        addAdder(add, button(move) { addAtEnd(Macro.Move(MoveDirection.UP, Macro.DEFAULT_HOLD, lastWait())) }, move, 1.6f)
         val repeat = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text(R.string.macro_hint), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -60,27 +62,66 @@ class MacroWindow(private val activity: Activity, private val macro: Macro, priv
             .setPositiveButton(R.string.save) { _, _ -> onSave(read()) }
             .setNegativeButton(R.string.cancel, null)
             .show()
-        // Wider than usual, for thirteen buttons in one row.
+        // Wider than usual, for fourteen buttons in one row.
         dialog.window?.setLayout(minOf(activity.resources.displayMetrics.widthPixels, dp(720)), WRAP_CONTENT)
     }
 
+    private fun addAdder(row: LinearLayout, button: Button, name: String, width: Float) {
+        button.contentDescription = activity.getString(R.string.macro_add, name)
+        button.setPadding(dp(4), 0, dp(4), 0)
+        adders += button
+        row.addView(button, LinearLayout.LayoutParams(0, dp(48), width))
+    }
+
+    private fun addAtEnd(step: Macro.Step) {
+        addRow(step)
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun lastWait() = rows.lastOrNull()?.read?.invoke()?.waitMs ?: Macro.DEFAULT_WAIT
+
     private fun read() = Macro(
-        rows.map { Macro.Step(it.button, waitOf(it)) },
+        rows.map { it.read() },
         (times.text.toString().toIntOrNull() ?: 0).coerceAtMost(Macro.MAX_TIMES),
     )
 
-    private fun waitOf(row: Row) = Macro.parseWait(row.wait.text.toString()) ?: Macro.DEFAULT_WAIT
-
     private fun addRow(step: Macro.Step) {
-        val wait = numberField("", decimal = true).apply { setText(Macro.formatWait(step.waitMs)) }
         val view = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-        val row = Row(step.button, view, wait)
-        view.addView(TextView(activity).apply {
-            text = activity.getString(R.string.macro_press, names[step.button])
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        view.addView(text(R.string.macro_wait).apply { labelFor = wait.id })
-        view.addView(wait, LinearLayout.LayoutParams(dp(80), dp(48)))
+        fun timeField(ms: Int, label: Int): EditText {
+            val field = numberField("", decimal = true).apply { setText(Macro.formatWait(ms)) }
+            view.addView(text(label).apply { labelFor = field.id })
+            view.addView(field, LinearLayout.LayoutParams(dp(72), dp(48)))
+            return field
+        }
+        fun timeOf(field: EditText, default: Int) = Macro.parseWait(field.text.toString()) ?: default
+        val title = TextView(activity).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f) }
+        val row = when (step) {
+            is Macro.Press -> {
+                title.text = activity.getString(R.string.macro_press, names[step.button])
+                view.addView(title, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                val wait = timeField(step.waitMs, R.string.macro_wait)
+                Row { Macro.Press(step.button, timeOf(wait, Macro.DEFAULT_WAIT)) }
+            }
+            is Macro.Move -> {
+                title.setText(R.string.macro_move)
+                view.addView(title)
+                val direction = Spinner(activity).apply {
+                    contentDescription = activity.getString(R.string.macro_direction)
+                    adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, MoveDirection.entries.map { activity.getString(it.label) })
+                    setSelection(step.direction.ordinal)
+                }
+                view.addView(direction, LinearLayout.LayoutParams(0, dp(48), 1f))
+                val hold = timeField(step.holdMs, R.string.macro_hold)
+                val wait = timeField(step.waitMs, R.string.macro_hold_wait)
+                Row {
+                    Macro.Move(
+                        MoveDirection.entries[direction.selectedItemPosition],
+                        timeOf(hold, Macro.DEFAULT_HOLD),
+                        timeOf(wait, Macro.DEFAULT_WAIT),
+                    )
+                }
+            }
+        }
         view.addView(text(R.string.macro_seconds))
         view.addView(button(activity.getString(R.string.macro_remove)) {
             rows -= row

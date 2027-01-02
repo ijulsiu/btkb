@@ -192,3 +192,65 @@ func TestNewCodeStopsTheMacro(t *testing.T) {
 		t.Error("still running")
 	}
 }
+
+// moveStep holds a direction, 0 for up and then clockwise, for a time in 10 ms.
+func moveStep(direction byte, hold, wait uint16) [4]uint16 {
+	return [4]uint16{uint16(macroMove + direction), hold, 0, wait}
+}
+
+func TestMacroMovesWithKeys(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	states := macroStates(ty)
+	began := time.Now()
+	ty.Handle(macroMessage(1, moveStep(0, 30, 1), moveStep(3, 5, 1)))
+	wantState(t, states, 1)
+	wantState(t, states, 0)
+	// Up is W, and down with right is S and D.
+	expect(t, r, "+11", "-11", "+1F", "+20", "-1F", "-20")
+	if took := time.Since(began); took < 370*time.Millisecond || took > 800*time.Millisecond {
+		t.Errorf("took %v", took)
+	}
+}
+
+func TestMacroMovesTheJoystick(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	states := macroStates(ty)
+	ty.Handle([]byte{msgMacroPlace, 0x40, 0, 0xC0, 0, 0x33, 0x33}) // size 0.2
+	ty.Handle(macroMessage(1, moveStep(2, 10, 1), moveStep(7, 10, 1)))
+	wantState(t, states, 1)
+	wantState(t, states, 0)
+	want := []string{
+		"button 15 down 0.25 0.75 0.000 0.000", "button 15 move 0.25 0.75 0.200 0.000", "button 15 up 0.25 0.75 0.200 0.000",
+		"button 15 down 0.25 0.75 0.000 0.000", "button 15 move 0.25 0.75 -0.141 -0.141", "button 15 up 0.25 0.75 -0.141 -0.141",
+	}
+	// Straight to the right may come out as -0.000 down.
+	if got := strings.ReplaceAll(strings.Join(distinct(r.take()), ", "), "-0.000", "0.000"); got != strings.Join(want, ", ") {
+		t.Errorf("got  %s\nwant %s", got, strings.Join(want, ", "))
+	}
+	// A size of 0 goes back to the keys.
+	ty.Handle([]byte{msgMacroPlace, 0, 0, 0, 0, 0, 0})
+	ty.Handle(macroMessage(1, moveStep(6, 5, 1)))
+	wantState(t, states, 1)
+	wantState(t, states, 0)
+	expect(t, r, "+1E", "-1E")
+}
+
+func TestStoppedMoveLetsGoOfEveryKey(t *testing.T) {
+	r := &recorder{}
+	ty := newTypist(r)
+	ty.Handle(macroMessage(0, moveStep(1, 1000, 1)))
+	time.Sleep(50 * time.Millisecond)
+	ty.StopMacro()
+	expect(t, r, "+11", "+20", "-11", "-20")
+}
+
+func TestPhoneLearnsThatMacrosCanMove(t *testing.T) {
+	ty := newTypist(&recorder{})
+	states := macroStates(ty)
+	ty.Handle([]byte{msgMacroPlace, 0})
+	if got := <-states; got != string([]byte{msgMacroPlace, 1}) {
+		t.Errorf("% x", got)
+	}
+}

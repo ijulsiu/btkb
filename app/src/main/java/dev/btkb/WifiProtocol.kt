@@ -36,6 +36,8 @@ object WifiProtocol {
     private const val PICK: Byte = 9
     private const val PING: Byte = 10
     private const val MACRO: Byte = 11
+    private const val MACRO_PLACE: Byte = 12
+    private const val FIRST_DIRECTION = 0xF0
     private val MAGIC = "BTKB3".toByteArray()
     private const val NAME_LENGTH = 4 // "BTKB", followed by the version
 
@@ -98,15 +100,31 @@ object WifiProtocol {
 
     /** Starts [macro] on the PC. Buttons touch their place in [spots], or press their key without one. */
     fun macro(macro: Macro, spots: List<TouchSpot?>): ByteArray {
-        val steps = macro.steps.filter { spots[it.button] != null || TouchButtons.key(it.button) != null }
+        val steps = macro.steps.filter { it !is Macro.Press || spots[it.button] != null || TouchButtons.key(it.button) != null }
         val message = ByteBuffer.allocate(3 + steps.size * 7).put(MACRO).putShort(macro.times.toShort())
+        fun time(ms: Int) = (ms / 10).toShort()
         for (step in steps) {
-            val spot = spots[step.button]
-            message.put(if (spot != null) 0 else TouchButtons.key(step.button)!!.toByte())
-                .putShort(part(spot?.x ?: 0f)).putShort(part(spot?.y ?: 0f)).putShort((step.waitMs / 10).toShort())
+            when (step) {
+                is Macro.Press -> {
+                    val spot = spots[step.button]
+                    message.put(if (spot != null) 0 else TouchButtons.key(step.button)!!.toByte())
+                        .putShort(part(spot?.x ?: 0f)).putShort(part(spot?.y ?: 0f))
+                }
+                is Macro.Move -> message.put((FIRST_DIRECTION + step.direction.ordinal).toByte()).putShort(time(step.holdMs)).putShort(0)
+            }
+            message.putShort(time(step.waitMs))
         }
         return message.array()
     }
+
+    /** What macros move: the game's joystick at [spot], or W, A, S and D without one. */
+    fun macroPlace(spot: TouchSpot?): ByteArray = ByteBuffer.allocate(7).put(MACRO_PLACE)
+        .putShort(part(spot?.x ?: 0f)).putShort(part(spot?.y ?: 0f)).putShort(part(spot?.size ?: 0f)).array()
+
+    /** Asks whether the PC knows [Macro.Move]. */
+    fun askMacrosCanMove() = byteArrayOf(MACRO_PLACE, 0)
+
+    fun macrosCanMove(message: ByteArray) = message.size == 2 && message[0] == MACRO_PLACE
 
     /** Asks whether a macro runs on the PC. */
     fun askMacro() = byteArrayOf(MACRO, 0)

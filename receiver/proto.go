@@ -39,7 +39,11 @@ import (
 //	          or 0 for a touch, uint16 x and y as in msgTouch, and uint16 the wait after it
 //	          in 10 ms. No steps stop the macro. The PC plays it without the phone. A single
 //	          byte asks for the state. The PC answers with the type and 1 while one runs,
-//	          and again whenever that changes
+//	          and again whenever that changes. Instead of a usage, 0xF0 to 0xF7 move up and then
+//	          clockwise in eighths of a turn. Such a step has the time to hold, in 10 ms, for x
+//	msgMacroPlace: x, y and size as in msgTouch of the joystick that later macros move, or a
+//	          size of 0 for the keys W, A, S and D. A single byte asks whether macros can move.
+//	          The PC answers with the type and 1
 //
 // Frames to the phone hold one byte, the HID keyboard LEDs.
 //
@@ -64,6 +68,8 @@ const (
 	msgPick   = 9
 	msgPing   = 10
 	msgMacro  = 11
+
+	msgMacroPlace = 12
 )
 
 var magic = []byte("BTKB3")

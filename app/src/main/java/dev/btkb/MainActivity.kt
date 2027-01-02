@@ -252,7 +252,7 @@ class MainActivity : Activity() {
 
     /** Bluetooth has no touch, so the pads are keys and a mouse there. */
     private fun updatePads() {
-        val movesByTouch = useWifi && prefs.getBoolean(games.key(MOVE_BY_TOUCH), false)
+        val movesByTouch = movesByTouch()
         val cameraMode = if (useWifi) cameraMode() else CameraMode.MOUSE
         val cameraSpot = TouchSpot.parseOrNull(prefs.getString(games.key(CAMERA_SPOT), null)) ?: TouchSpot.CAMERA
         gameButton.text = games.current.name
@@ -318,13 +318,16 @@ class MainActivity : Activity() {
     }
 
     private fun toggleMacro() {
+        val macro = macro()
         when {
             wifi.status != Status.CONNECTED -> toast(R.string.pick_not_connected)
-            wifi.macroRunning == null -> toast(R.string.macro_old_receiver)
             wifi.macroRunning == true -> wifi.stopMacro()
-            else -> wifi.startMacro(macro(), buttonSpots())
+            wifi.macroRunning == null || macro.moves && !wifi.macrosCanMove -> toast(R.string.macro_old_receiver)
+            else -> wifi.startMacro(macro, buttonSpots(), if (movesByTouch()) moveSpot() else null)
         }
     }
+
+    private fun movesByTouch() = useWifi && prefs.getBoolean(games.key(MOVE_BY_TOUCH), false)
 
     private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
