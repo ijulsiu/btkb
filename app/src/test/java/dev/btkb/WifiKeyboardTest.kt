@@ -176,4 +176,13 @@ class WifiKeyboardTest {
         lose()
         assertEquals(listOf<Pair<Float, Float>?>(null, null), places)
     }
+
+    @Test fun delayBelongsToTheConnection() {
+        connected()
+        assertEquals(null, keyboard.delay)
+        client.onEvent(WifiClient.Event.Delay(7))
+        assertEquals(7..7, keyboard.delay)
+        lose()
+        assertEquals(null, keyboard.delay)
+    }
 }

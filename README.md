@@ -64,7 +64,11 @@ Games with controls on the screen can be played by touch instead. Under **More**
 
 While you place something, the PC shows a ring at that spot on its main screen. **Tap on PC** is more exact: the PC's screen dims, and the next tap on it sets the place. The game does not get that tap. Games in exclusive fullscreen may hide both; use borderless or windowed mode then.
 
-Each game can have its own places and camera speed. The button between the pads shows the game in use. Tap it to switch, or to add, rename or delete one.
+The phone's volume keys can press two of these buttons while the D-pad tab is open. Choose them under **More > Volume keys**.
+
+Each game can have its own places, volume keys and camera speed. The button between the pads shows the game in use. Tap it to switch, or to add, rename or delete one.
+
+Over Wi-Fi, the delay next to the PC's name is how long the PC takes to answer, there and back. A range such as "6 to 140 ms" means that some answers in the last ten seconds were late.
 
 The row above Keys and Touchpad has shortcuts such as Alt+Tab, Copy and volume. Hide it under **More**.
 

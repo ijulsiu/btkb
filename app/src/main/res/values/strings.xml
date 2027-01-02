@@ -12,6 +12,8 @@
     <string name="status_unsupported">This phone cannot act as a Bluetooth keyboard. Choose Wi-Fi from More.</string>
     <string name="status_blocked">The phone refused keyboard mode. Close other Bluetooth keyboard apps, then reopen this one.</string>
     <string name="status_ready">Not connected. Tap Connect, or pair a new PC from More.</string>
+    <string name="delay">%1$d ms</string>
+    <string name="delay_range">%1$d to %2$d ms</string>
     <string name="status_connecting">Connecting to %1$s</string>
     <string name="status_connected">Connected to %1$s</string>
     <string name="pair_title">Pair with your ROG Ally X</string>
@@ -89,6 +91,11 @@
     <string name="pad_camera_swipe">Camera (swipes on the PC screen)</string>
     <string name="pad_camera_stick">Camera (touches the PC screen)</string>
     <string name="pad_camera">Camera (holds right-click)</string>
+    <string name="volume_keys">Volume keys</string>
+    <string name="volume_up">Volume up</string>
+    <string name="volume_down">Volume down</string>
+    <string name="volume_phone">Phone volume</string>
+    <string name="volume_button">Button %1$s</string>
     <string name="camera_speed">Camera speed</string>
     <string name="speed_slow">Slow</string>
     <string name="speed_normal">Normal</string>

@@ -191,3 +191,32 @@ func TestNewCodeLocksOutTheOldOne(t *testing.T) {
 		t.Error("old code still accepted")
 	}
 }
+
+// WifiClientTest.kt on the phone sends and expects the same bytes.
+func TestPingIsAnswered(t *testing.T) {
+	r := &recorder{}
+	s := startServer(t, r)
+	c, tx, rx := dial(t, s, testCode)
+	for _, id := range []byte{7, 8} {
+		sent := time.Now()
+		if err := tx.write(c, []byte{msgPing, id}); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			msg, err := rx.read(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(msg) == 1 {
+				continue // the LEDs
+			}
+			if string(msg) != string([]byte{10, id}) {
+				t.Errorf("% x", msg)
+			}
+			break
+		}
+		if took := time.Since(sent); took > 100*time.Millisecond {
+			t.Errorf("answered after %v", took)
+		}
+	}
+}

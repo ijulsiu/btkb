@@ -85,6 +85,8 @@ func (t *typist) Handle(msg []byte) {
 		t.ring(body)
 	case kind == msgPick && len(body) == 1:
 		t.pick(body[0] != 0)
+	case kind == msgPing && len(body) == 1 && t.answer != nil:
+		t.answer([]byte{msgPing, body[0]})
 	}
 }
 

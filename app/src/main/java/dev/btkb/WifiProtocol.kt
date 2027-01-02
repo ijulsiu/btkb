@@ -34,6 +34,7 @@ object WifiProtocol {
     private const val TAP: Byte = 7
     private const val CAMERA: Byte = 8
     private const val PICK: Byte = 9
+    private const val PING: Byte = 10
     private val MAGIC = "BTKB3".toByteArray()
     private const val NAME_LENGTH = 4 // "BTKB", followed by the version
 
@@ -87,6 +88,12 @@ object WifiProtocol {
         fun next() = (parts.short.toInt() and 0xFFFF) / 65535f
         return WifiClient.Event.Picked(next(), next())
     }
+
+    /** The PC sends this back at once. */
+    fun ping(id: Byte) = byteArrayOf(PING, id)
+
+    /** The [ping] that [message] answers, or null when it is about something else. */
+    fun answeredPing(message: ByteArray): Byte? = if (message.size == 2 && message[0] == PING) message[1] else null
 
     private fun part(value: Float) = (value * 0xFFFF).roundToInt().toShort()
 

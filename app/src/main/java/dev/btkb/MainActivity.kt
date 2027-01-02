@@ -20,6 +20,7 @@ import android.text.InputType
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -28,6 +29,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -36,6 +38,7 @@ import android.widget.PopupMenu
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.concurrent.thread
@@ -278,6 +281,59 @@ class MainActivity : Activity() {
     private fun cameraSpeed() =
         CameraSpeed.entries.find { it.name == prefs.getString(games.key(CAMERA_SPEED), null) } ?: CameraSpeed.NORMAL
 
+    private fun volumeKeys() = VolumeKeys.parse(prefs.getString(games.key(VOLUME_KEYS), null))
+
+    private fun chooseVolumeKeys() {
+        val choices = listOf(getString(R.string.volume_phone)) + TouchButtons.LABELS.map { getString(R.string.volume_button, it) }
+        val rows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        fun row(title: Int, chosen: Int?): Spinner {
+            val spinner = Spinner(this).apply {
+                id = View.generateViewId()
+                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, choices)
+                    .apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                setSelection(if (chosen == null) 0 else chosen + 1)
+            }
+            val label = TextView(this).apply {
+                setText(title)
+                labelFor = spinner.id
+            }
+            rows.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(spinner, LinearLayout.LayoutParams(0, dp(48), 1f))
+            })
+            return spinner
+        }
+        val keys = volumeKeys()
+        val up = row(R.string.volume_up, keys.up)
+        val down = row(R.string.volume_down, keys.down)
+        fun chosen(spinner: Spinner) = (spinner.selectedItemPosition - 1).takeIf { it >= 0 }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.volume_keys)
+            .setView(rows)
+            .setPositiveButton(R.string.save) { _, _ ->
+                prefs.edit().putString(games.key(VOLUME_KEYS), VolumeKeys(chosen(up), chosen(down)).format()).apply()
+                show(Panel.PADS)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** On the D-pad tab the volume keys can press buttons. Everywhere else they change the volume. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val button = if (panel != Panel.PADS) null else when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> volumeKeys().up
+            KeyEvent.KEYCODE_VOLUME_DOWN -> volumeKeys().down
+            else -> null
+        }
+        if (button == null) return super.dispatchKeyEvent(event)
+        if (event.repeatCount == 0) buttonRow.hold(button, event.action == KeyEvent.ACTION_DOWN)
+        return true
+    }
+
     private fun chooseCameraSpeed() {
         val names = arrayOf(R.string.speed_slow, R.string.speed_normal, R.string.speed_fast).map(::getString)
         AlertDialog.Builder(this)
@@ -393,6 +449,7 @@ class MainActivity : Activity() {
                 add(getString(R.string.camera_pad)) { chooseCameraPad() }
                 add(getString(R.string.touch_buttons)) { placeButtons() }
             }
+            add(getString(R.string.volume_keys)) { chooseVolumeKeys() }
             add(getString(R.string.camera_speed)) { chooseCameraSpeed() }
             add(getString(R.string.sticky), prefs.getBoolean(STICKY, true)) { toggle(STICKY) }
             add(getString(R.string.shortcuts), prefs.getBoolean(SHORTCUTS, true)) { toggle(SHORTCUTS) }
@@ -604,12 +661,19 @@ class MainActivity : Activity() {
             },
             if (!canAct) null else if (needsPairing()) R.string.pair else R.string.connect,
         )
+        statusStrip.showDelay(if (useWifi) delayText() else "")
         keyboardView.capsLock = link?.capsLock == true
         keyboardView.connected = connected
         touchpadView.connected = connected
         padsView.connected = connected
         buttonRow.connected = connected
         shortcutButtons.forEach { it.isActivated = connected }
+    }
+
+    private fun delayText(): String {
+        val delay = wifi.delay ?: return ""
+        return if (delay.first == delay.last) getString(R.string.delay, delay.first)
+        else getString(R.string.delay_range, delay.first, delay.last)
     }
 
     private fun wifiStatus(): String {
@@ -803,9 +867,10 @@ class MainActivity : Activity() {
         const val CAMERA_MODE = "camera_mode"
         const val CAMERA_SPOT = "camera_spot"
         const val BUTTON_SPOTS = "button_spots"
+        const val VOLUME_KEYS = "volume_keys"
 
         /** What each game keeps for itself. */
-        val GAME_SETTINGS = listOf(MOVE_BY_TOUCH, TOUCH_SPOT, CAMERA_MODE, CAMERA_SPOT, CAMERA_SPEED, BUTTON_SPOTS)
+        val GAME_SETTINGS = listOf(MOVE_BY_TOUCH, TOUCH_SPOT, CAMERA_MODE, CAMERA_SPOT, CAMERA_SPEED, BUTTON_SPOTS, VOLUME_KEYS)
         const val GAMES = "games"
         const val GAME = "game"
 

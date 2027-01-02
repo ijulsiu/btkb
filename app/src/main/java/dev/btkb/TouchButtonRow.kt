@@ -22,6 +22,12 @@ class TouchButtonRow(context: Context, private val buttons: TouchButtons) : Line
         TouchButtons.LABELS.forEachIndexed { i, label -> addView(button(i, label), LayoutParams(0, MATCH_PARENT, 1f)) }
     }
 
+    /** Holds a button from outside, such as with a volume key. */
+    fun hold(index: Int, down: Boolean) {
+        getChildAt(index).isPressed = down
+        if (down) buttons.press(index) else buttons.release(index)
+    }
+
     fun releaseAll() {
         buttons.releaseAll()
         for (i in 0 until childCount) getChildAt(i).isPressed = false

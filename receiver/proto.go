@@ -34,6 +34,7 @@ import (
 //	msgCamera: like msgTouch, with a second finger
 //	msgPick:  1 to ask for a tap on the PC's screen, 0 to stop asking. The PC answers with
 //	          the place, as uint16 x and y
+//	msgPing:  a byte that the PC sends back at once, with the same type in front
 //
 // Frames to the phone hold one byte, the HID keyboard LEDs.
 //
@@ -56,6 +57,7 @@ const (
 	msgTap    = 7
 	msgCamera = 8
 	msgPick   = 9
+	msgPing   = 10
 )
 
 var magic = []byte("BTKB3")

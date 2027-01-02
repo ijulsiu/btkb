@@ -15,6 +15,7 @@ import kotlin.concurrent.thread
 class WifiClient(
     private val heartbeatMs: Long = 300,
     private val timeoutMs: Int = 6000,
+    private val pingMs: Long = 1000,
     private val onEvent: (Event) -> Unit,
 ) : WifiKeyboard.Client {
     sealed interface Event {
@@ -22,6 +23,8 @@ class WifiClient(
         data class Leds(val capsLock: Boolean) : Event
         /** A place on the PC's screen, as shares of its width and height. */
         data class Picked(val x: Float, val y: Float) : Event
+        /** The PC answered after this long, or has not answered for this long. */
+        data class Delay(val ms: Int) : Event
         data object WrongCode : Event
         data object Outdated : Event
         data object Lost : Event
@@ -35,6 +38,16 @@ class WifiClient(
     private var lastKeys = WifiProtocol.keys(ByteArray(8))
 
     @Volatile private var closed = false
+
+    /** The ping that is waiting for its answer. */
+    @Volatile private var ping: Ping? = null
+
+    /** Receivers before 1.6 never answer, and must not look slow. */
+    @Volatile private var answers = false
+
+    private class Ping(val id: Byte, val sentAt: Long) {
+        val age get() = ((System.nanoTime() - sentAt) / 1_000_000).toInt()
+    }
 
     override fun connect(address: String, code: String) = connect(address, code, WifiProtocol.PORT)
 
@@ -81,7 +94,12 @@ class WifiClient(
         report(Event.Leds(HidReport.capsLock(leds)))
         while (true) {
             val message = rx.read(input)
-            report(WifiProtocol.place(message) ?: Event.Leds(HidReport.capsLock(message)))
+            val answered = WifiProtocol.answeredPing(message)
+            if (answered != null) {
+                pingAnswered(answered)
+            } else {
+                report(WifiProtocol.place(message) ?: Event.Leds(HidReport.capsLock(message)))
+            }
         }
     }
 
@@ -93,6 +111,28 @@ class WifiClient(
         if (closed) return
         writer.execute { tx = cipher }
         writer.scheduleWithFixedDelay({ write(lastKeys) }, 0, heartbeatMs, TimeUnit.MILLISECONDS)
+        writer.scheduleWithFixedDelay(::ping, pingMs, pingMs, TimeUnit.MILLISECONDS)
+    }
+
+    private var pings: Byte = 0
+
+    /** Sends one ping at a time. While its answer is missing, the wait so far counts. */
+    private fun ping() {
+        val waiting = ping
+        if (waiting != null && answers) {
+            report(Event.Delay(waiting.age))
+            return
+        }
+        val next = Ping(++pings, System.nanoTime())
+        ping = next
+        write(WifiProtocol.ping(next.id))
+    }
+
+    private fun pingAnswered(id: Byte) {
+        val waiting = ping?.takeIf { it.id == id } ?: return
+        ping = null
+        answers = true
+        report(Event.Delay(waiting.age))
     }
 
     private fun write(message: ByteArray) {

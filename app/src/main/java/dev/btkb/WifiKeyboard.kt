@@ -33,6 +33,10 @@ class WifiKeyboard(
     private var onScreen = false
     private var disconnectedByUser = false
     private var failures = 0
+    private val delays = Delay()
+
+    /** How long the PC takes to answer, in milliseconds. Null until known. */
+    val delay get() = delays.range
 
     /** Follow a new address only once per attempt: a PC with two would send us in circles. */
     private var followed = false
@@ -132,6 +136,10 @@ class WifiKeyboard(
                 capsLock = event.capsLock
                 onChange()
             }
+            is WifiClient.Event.Delay -> {
+                delays.add(event.ms)
+                onChange()
+            }
             is WifiClient.Event.Picked -> picked(event.x to event.y)
             WifiClient.Event.WrongCode -> update(Status.WRONG_CODE)
             WifiClient.Event.Outdated -> update(Status.OUTDATED)
@@ -175,7 +183,10 @@ class WifiKeyboard(
 
     private fun update(newStatus: Status) {
         status = newStatus
-        if (newStatus != Status.CONNECTED) capsLock = false
+        if (newStatus != Status.CONNECTED) {
+            capsLock = false
+            delays.clear()
+        }
         onChange()
         if (newStatus != Status.CONNECTED) picked(null)
     }

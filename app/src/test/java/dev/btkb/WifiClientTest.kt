@@ -16,7 +16,7 @@ class WifiClientTest {
     private val code = "0123-4567-89AB-CDEF"
     private val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).apply { soTimeout = 2000 }
     private val events = LinkedBlockingQueue<WifiClient.Event>()
-    private val client = WifiClient(heartbeatMs = 50, timeoutMs = 500) { events += it }
+    private val client = WifiClient(heartbeatMs = 50, timeoutMs = 500, pingMs = 200) { events += it }
 
     @After fun tearDown() {
         client.close()
@@ -119,5 +119,42 @@ class WifiClientTest {
         val picked = next() as WifiClient.Event.Picked
         assertEquals(1f, picked.x, 0.001f)
         assertEquals(0.25f, picked.y, 0.001f)
+    }
+
+    private fun Peer.nextPing(): ByteArray {
+        while (true) rx.read(socket.getInputStream()).let { if (it[0] == 10.toByte()) return it }
+    }
+
+    /** TestPingIsAnswered in the receiver answers with the same bytes. */
+    @Test fun measuresHowLongAnAnswerTakes() {
+        val peer = connectedPeer()
+        next(); next()
+        val ping = peer.nextPing()
+        Thread.sleep(60)
+        peer.tx.write(peer.socket.getOutputStream(), ping)
+        val ms = (next() as WifiClient.Event.Delay).ms
+        assertTrue("$ms ms", ms in 55..180)
+    }
+
+    @Test fun lateAnswerIsNotedWhileStillWaiting() {
+        val peer = connectedPeer()
+        next(); next()
+        peer.tx.write(peer.socket.getOutputStream(), peer.nextPing())
+        next()
+        val ping = peer.nextPing()
+        val waiting = (next() as WifiClient.Event.Delay).ms
+        assertTrue("$waiting ms", waiting in 150..400)
+        peer.tx.write(peer.socket.getOutputStream(), ping)
+        assertTrue((next() as WifiClient.Event.Delay).ms >= waiting)
+    }
+
+    @Test fun olderReceiverWithoutAnswersHasNoDelay() {
+        val peer = connectedPeer()
+        next(); next()
+        repeat(3) {
+            peer.nextPing()
+            peer.tx.write(peer.socket.getOutputStream(), byteArrayOf(0))
+            assertEquals(WifiClient.Event.Leds(capsLock = false), next())
+        }
     }
 }

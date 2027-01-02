@@ -9,6 +9,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -27,6 +28,13 @@ class StatusStrip(context: Context, onButton: () -> Unit) : LinearLayout(context
         setPadding(0, px(4), 0, px(4))
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
+    /** Apart from [message], so that screen readers do not read out every change. */
+    private val delayText = TextView(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTextColor(Look.DIM)
+        maxLines = 1
+    }
     private val button = Button(context, null, android.R.attr.borderlessButtonStyle).apply {
         isAllCaps = false
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -40,6 +48,7 @@ class StatusStrip(context: Context, onButton: () -> Unit) : LinearLayout(context
         gravity = Gravity.CENTER_VERTICAL
         addView(bar, LayoutParams(px(28), px(5)).apply { marginEnd = px(12) })
         addView(message, LayoutParams(0, MATCH_PARENT, 1f))
+        addView(delayText, LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { marginStart = px(8) })
         addView(button, LayoutParams(px(96), MATCH_PARENT).apply { marginStart = px(8) })
     }
 
@@ -57,6 +66,11 @@ class StatusStrip(context: Context, onButton: () -> Unit) : LinearLayout(context
         if (message.text.toString() != text) message.text = text
         button.visibility = if (action == null) View.GONE else View.VISIBLE
         if (action != null) button.setText(action)
+    }
+
+    /** The delay to the PC, or empty while it is unknown. */
+    fun showDelay(text: String) {
+        if (delayText.text.toString() != text) delayText.text = text
     }
 
     private fun px(dp: Int) = (dp * density).toInt()

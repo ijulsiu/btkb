@@ -56,7 +56,7 @@ func (s *server) handle(c net.Conn) {
 		log.Printf("%s: refused, wrong code", c.RemoteAddr())
 		return
 	}
-	answers := make(chan []byte, 1)
+	answers := make(chan []byte, 8)
 	if !s.activate(c, key, answers) {
 		return
 	}
@@ -92,7 +92,7 @@ func (s *server) activate(c net.Conn, key [32]byte, answers chan<- []byte) bool 
 	s.typist.answerTo(func(msg []byte) {
 		select {
 		case answers <- msg:
-		default: // the last one is still waiting, so the phone is gone
+		default: // the others are still waiting, so the phone is gone
 		}
 	})
 	return true
