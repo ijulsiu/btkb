@@ -23,9 +23,18 @@ jobs:
           cache: false
       - name: Close the welcome screen, which covers the desktop
         if: matrix.os == 'windows-11-arm'
-        run: Stop-Process -Force -ErrorAction SilentlyContinue -Name WWAHost, CloudExperienceHostBroker, UserOOBEBroker, WebExperienceHostApp
+        run: |
+          Stop-Process -Force -ErrorAction SilentlyContinue -Name WWAHost, CloudExperienceHostBroker, UserOOBEBroker, WebExperienceHostApp
+          Start-Sleep 10
+          (New-Object -ComObject WScript.Shell).SendKeys('{ESC}') # the Start menu opens next
+          Start-Sleep 2
       - run: go test -v -count=1 ./...
         working-directory: receiver
         env:
           BTKB_DESKTOP: 1
-          BTKB_TOUCH_KEYBOARD: ${{ matrix.os == 'windows-11-arm' && '1' || '' }}
+      - name: Touch keyboard
+        if: ${{ !cancelled() && matrix.os == 'windows-11-arm' }}
+        run: go test -v -count=1 -run WindowsKeyboard .
+        working-directory: receiver
+        env:
+          BTKB_TOUCH_KEYBOARD: 1
